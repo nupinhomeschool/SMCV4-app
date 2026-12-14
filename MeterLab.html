@@ -82,6 +82,8 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
  #rep{display:block;position:absolute;left:0;top:0;width:100%;padding:18px;background:#fff;color:#000}
  .bar,#toast{display:none!important}
 }
+
+.scope{margin:6px 0 12px;padding:10px;border:2px solid #b9c8e2;border-radius:12px;background:#f6f9ff}.scope>label{font-weight:800;display:block;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -213,7 +215,7 @@ function chart(rows,pred,w=560,h=250){
  return s+'</svg>'}
 
 /* ============ UI shell ============ */
-const TABS=[['reg',['① ลงทะเบียน/อ่าน UID','① Register / read UID']],['test',['② ทดสอบ','② Test']],['adj',['③ ปรับรวม (ตัวคูณเดียว)','③ Single factor']],['k',['④ ชุด K1–K20','④ K1–K20 set']],['batt',['⑤ แบตเตอรี่','⑤ Battery']],['qa',['⑥ ประวัติ / QA','⑥ History / QA']]];
+const TABS=[['reg',['① ลงทะเบียน/อ่าน UID','① Register / read UID']],['test',['② ทดสอบ','② Test']],['adj',['③ ปรับรวม (ตัวคูณเดียว)','③ Single factor']],['k',['④ ปรับค่า K','④ Adjust K']],['batt',['⑤ แบตเตอรี่','⑤ Battery']],['qa',['⑥ ประวัติ / QA','⑥ History / QA']]];
 function curM(){return S.cur&&DB.meters[S.cur]||null}
 function shell(){
  $('#h-lang').textContent=S.lang==='th'?'EN':'TH';
@@ -394,15 +396,15 @@ function parseK(txt){txt=String(txt||'');let arr=null;
  return arr&&arr.every(x=>x>0)?arr:null}
 const kSteps=a=>a.map((v,i)=>i?(v/a[i-1]-1)*100:NaN);
 function kPlan(m,rows,o){const K=m.kcur;if(!K||!rows||!rows.length)return null;
- const reg=[[0,o.q1],[o.q1,o.q2],[o.q2,KN]],cen=reg.map(r=>(r[0]+r[1]-1)/2);
+ const lo=(o.from||1)-1,hi=(o.to||KN)-1,inR=i=>i>=lo&&i<=hi,reg=[[0,o.q1],[o.q1,o.q2],[o.q2,KN]],cen=reg.map(r=>(r[0]+r[1]-1)/2);
  const fac=rows.map(r=>({i:r.idx,c:cen[r.idx],f:1+((1/(1+r.e/100))-1)*o.s/100})).sort((x,y)=>x.c-y.c);
  const F=i=>{if(!fac.length)return 1;if(i<=fac[0].c)return fac[0].f;if(i>=fac[fac.length-1].c)return fac[fac.length-1].f;for(let j=0;j<fac.length-1;j++){const a=fac[j],b=fac[j+1];if(i>=a.c&&i<=b.c)return a.f+(b.f-a.f)*(i-a.c)/(b.c-a.c)}return 1};
- const nw=K.map((v,i)=>Math.max(1,Math.round(o.dir==='div'?v/F(i):v*F(i))));
+ const nw=K.map((v,i)=>!inR(i)?v:Math.max(1,Math.round(o.dir==='div'?v/F(i):v*F(i))));const changed=nw.map((v,i)=>v!==K[i]?i:-1).filter(i=>i>=0);
  const chg=nw.map((v,i)=>(v/K[i]-1)*100),st=kSteps(nw),maxChg=Math.max(...chg.map(Math.abs)),maxJump=Math.max(...st.filter(isFinite).map(Math.abs));
- const pred=rows.map(r=>{const f=fac.find(x=>x.i===r.idx).f;const e=((1+r.e/100)*f-1)*100;return{idx:r.idx,name:r.name,e,mpe:r.mpe,ok:Math.abs(e)<=r.mpe}});
+ const pred=rows.map(r=>{const f=inR(Math.round(cen[r.idx]))?fac.find(x=>x.i===r.idx).f:1;const e=((1+r.e/100)*f-1)*100;return{idx:r.idx,name:r.name,e,mpe:r.mpe,ok:Math.abs(e)<=r.mpe}});
  const jumps=st.map((x,i)=>isFinite(x)&&Math.abs(x)>KJUMP?i:-1).filter(i=>i>=0);
- const verdict=jumps.length?'jump':maxChg>ST.maxadj?'over':pred.every(p=>p.ok)?'ok':'bad';
- return{nw,chg,st,maxChg,maxJump,pred,jumps,verdict,cen}}
+ const verdict=!changed.length?'none':jumps.length?'jump':maxChg>ST.maxadj?'over':pred.every(p=>p.ok)?'ok':'bad';
+ return{nw,chg,st,maxChg,maxJump,pred,jumps,verdict,cen,changed,from:lo+1,to:hi+1}}
 function kChart(a,b,w=560,h=230){const all=[...a,...(b||[])],lo=Math.min(...all)*0.97,hi=Math.max(...all)*1.03,X=i=>46+i*(w-70)/(KN-1),Y=v=>h-30-(v-lo)/(hi-lo)*(h-56);
  let s=`<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${t('กราฟ K1–K20','K1–K20 curve')}" style="background:#fff;border:1px solid var(--line);border-radius:12px">`;
  [0,.5,1].forEach(q=>{const v=lo+(hi-lo)*q;s+=`<line x1="42" x2="${w-12}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3eaf6"/><text x="38" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="#5a6b88">${Math.round(v)}</text>`});
@@ -412,11 +414,11 @@ function kChart(a,b,w=560,h=230){const all=[...a,...(b||[])],lo=Math.min(...all)
  s+=`<polyline points="${pl(a)}" fill="none" stroke="#0b2a66" stroke-width="2.2"/>`;a.forEach((v,i)=>{const bad=i&&Math.abs(v/a[i-1]-1)*100>KJUMP;s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${bad?6:3.6}" fill="${bad?'#b3261e':'#0b2a66'}"/>`});
  if(b){s+=`<polyline points="${pl(b)}" fill="none" stroke="#1e8bff" stroke-width="2.4" stroke-dasharray="5 4"/>`;b.forEach((v,i)=>s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="3.6" fill="#fff" stroke="#1e8bff" stroke-width="2"/>`);s+=`<text x="${w-14}" y="16" font-size="11" text-anchor="end" fill="#0b5ec7">${t('ฟ้า = ชุด K ใหม่','blue = new K set')}</text>`}
  return s+'</svg>'}
-let KO={s:100,q1:5,q2:11};
+let KO={s:100,q1:5,q2:11,scope:'all',from:1,to:20,done:{}};
 function vK(){const m=needMeter();if(!m)return;const K=m.kcur;
- $('#main').innerHTML=`<h2>${t('ชุดค่าคงที่ K1–K20','K1–K20 constants')}</h2>
+ $('#main').innerHTML=`<h2>🔧 ${t('ปรับค่า K','Adjust K')}</h2>
  <p class="sub">${t('ทำงานคู่กับ SMCV4 Reader: คัดลอก K จาก Reader → วางที่นี่ → คำนวณ → คัดลอกชุดใหม่ไปเขียนใน Reader (โหมด Service) → อ่านซ้ำแล้ววางตรวจ','Works with SMCV4 Reader: copy K from Reader → paste here → compute → copy the new set back into Reader (Service mode) → re-read and paste to verify.')}</p>
- <div class="steps"><span class="${K?'':'on'}">1 ${t('อ่าน K ปัจจุบัน','Read current K')}</span><span>2 ${t('ทดสอบ (แท็บ ②)','Test (tab ②)')}</span><span>3 ${t('วางแผน','Plan')}</span><span>4 ${t('เขียนด้วย Reader','Write in Reader')}</span><span>5 ${t('อ่านซ้ำ ตรวจ','Re-read & verify')}</span></div>
+ <div class="steps"><span class="${K?'':'on'}">1 ${t('อ่าน K เดิม','Read old K')}</span><span>2 ${t('ทดสอบ (แท็บ ②)','Test (tab ②)')}</span><span>3 ${t('เลือกช่วงที่จะปรับ','Pick range')}</span><span>4 ${t('เขียนใน Reader','Write in Reader')}</span><span>5 ${t('อ่านกลับ ตรวจ','Read back & verify')}</span></div>
  <div class="card"><h3>1) ${t('K ปัจจุบันของมิเตอร์ตัวนี้','Current K of this meter')}</h3>
   <p class="hint">${t('ใน Reader กด "คัดลอกค่า K" หรือ "สำรอง JSON" แล้วมาวางที่ช่องนี้ (รองรับข้อความ "K1 7,221 …" / JSON / ตัวเลข 20 ค่า)','In Reader press "Copy K values" or "Backup JSON", paste below (accepts "K1 7,221 …" text / JSON / 20 numbers).')}</p>
   <textarea id="k-paste" placeholder="K1 7,221&#10;K2 6,882&#10;…&#10;K20 5,648"></textarea>
@@ -434,25 +436,35 @@ function kPlanUi(){const m=curM(),el=$('#k-plan');const src=srcTest(m);
  if(!src){el.innerHTML=`<div class="card"><h3>3) ${t('วางแผนปรับ','Plan the change')}</h3><div class="msg warn">${t('ยังไม่มีผลทดสอบ — ทดสอบที่แท็บ ② ก่อน (ใช้ error ที่ Q1/Q2/Q3 มาคำนวณ K)','No test yet — test in tab ② first (errors at Q1/Q2/Q3 drive the K change).')}</div></div>`;return}
  if(!m.kdir)m.kdir='div';
  el.innerHTML=`<div class="card"><h3>3) ${t('วางแผนปรับ K จากผลทดสอบ','Plan K change from the test')}</h3><p class="hint">${t('ใช้จาก','Using')}: ${esc(src.from)}</p>
+ <div class="scope"><label>${t('ต้องการปรับ K แบบไหน?','Which K to adjust?')}</label>
+ <div class="row"><button class="btn ${KO.scope==='all'?'pri':''}" data-sc="all" style="flex:1;min-height:54px">🔧 ${t('ปรับทั้งหมด K1–K20','Adjust all K1–K20')}</button><button class="btn ${KO.scope==='part'?'pri':''}" data-sc="part" style="flex:1;min-height:54px">🎯 ${t('ปรับเฉพาะบางช่วง','Adjust only a range')}</button></div>
+ ${KO.scope==='part'?`<div class="row" style="margin-top:8px;align-items:center"><span class="hint">${t('เลือกช่วงเร็ว','Quick pick')}:</span><button class="btn sm" data-sc="q1">Q1 · K1–K${KO.q1}</button><button class="btn sm" data-sc="q2">Q2 · K${KO.q1+1}–K${KO.q2}</button><button class="btn sm" data-sc="q3">Q3 · K${KO.q2+1}–K${KN}</button></div>
+ <div class="row" style="margin-top:6px;align-items:center"><span>${t('ปรับตั้งแต่ K','From K')}</span><input id="k-from" type="number" min="1" max="20" value="${KO.from}" style="width:84px"><span>${t('ถึง K','to K')}</span><input id="k-to" type="number" min="1" max="20" value="${KO.to}" style="width:84px"></div>
+ <p class="hint">${t('K นอกช่วงนี้จะไม่ถูกแตะ (ค่าเดิม) — ถ้าเส้น K กระโดดเกิน '+KJUMP+'% ระหว่างรอยต่อ ระบบจะเตือนและไม่ให้บันทึก','K outside this range stay unchanged — if the seam jumps over '+KJUMP+'% the system warns and blocks saving.')}</p>`:''}</div>
  <div class="grid"><div><label>${t('ทิศทางของ K','K direction')}</label><select id="k-dir"><option value="div" ${m.kdir==='div'?'selected':''}>${t('K เพิ่ม → มิเตอร์อ่านลด (ตัวหาร)','K ↑ → reading ↓ (divisor)')}</option><option value="mul" ${m.kdir==='mul'?'selected':''}>${t('K เพิ่ม → มิเตอร์อ่านเพิ่ม (ตัวคูณ)','K ↑ → reading ↑ (multiplier)')}</option></select></div>
  <div><label>${t('ความแรงของการแก้ (%) — 100 = แก้เต็ม','Strength (%) — 100 = full correction')}</label><input id="k-s" type="number" min="10" max="100" value="${KO.s}"></div>
  <div><label>${t('โซน Q1 = K1 ถึง K','Zone Q1 = K1 to K')}</label><input id="k-q1" type="number" min="2" max="18" value="${KO.q1}"></div>
  <div><label>${t('โซน Q2 = ถัดมาถึง K','Zone Q2 = next up to K')}</label><input id="k-q2" type="number" min="3" max="19" value="${KO.q2}"></div></div>
  <p class="hint">${t('โซน Q3 = ที่เหลือจนถึง K20 · ค่าตั้งต้นเป็นการประมาณจากรูปเส้นโค้ง ให้ปรับตามตาราง flow ต่อ K ของ Reader · ทิศทางของ K ต้องยืนยันครั้งแรกกับมิเตอร์ทดลอง: เปลี่ยน K ทุกตัว +1% แล้วดูว่าค่าอ่านลดหรือเพิ่ม','Q3 zone = the rest up to K20 · defaults are estimated from the curve — adjust to Reader\'s flow-per-K table · confirm K direction once on a trial meter: change all K by +1% and see whether the reading falls or rises.')}</p><div id="k-out"></div></div>`;
- const ch=()=>{KO.s=Math.max(10,Math.min(100,+$('#k-s').value||100));KO.q1=Math.max(2,Math.min(18,+$('#k-q1').value||5));KO.q2=Math.max(KO.q1+1,Math.min(19,+$('#k-q2').value||11));m.kdir=$('#k-dir').value;save();kOut(m,src)};
- ['k-dir','k-s','k-q1','k-q2'].forEach(i=>$('#'+i).onchange=ch);kOut(m,src)}
-function kOut(m,src){const P=kPlan(m,src.rows,{s:KO.s,q1:KO.q1,q2:KO.q2,dir:m.kdir||'div'});const el=$('#k-out');if(!P){el.innerHTML='';return}KO.last=P;KO.src=src;
- const V={ok:['ok',t('แผนนี้ผ่านทุกจุดที่ทดสอบ และอยู่ในกรอบปลอดภัย','Plan passes all tested points and stays inside safe limits')],
+ $$('[data-sc]').forEach(b=>b.onclick=()=>{const v=b.dataset.sc;if(v==='all'){KO.scope='all';KO.from=1;KO.to=KN}else if(v==='part'){KO.scope='part'}else{KO.scope='part';KO.from=v==='q1'?1:v==='q2'?KO.q1+1:KO.q2+1;KO.to=v==='q1'?KO.q1:v==='q2'?KO.q2:KN}KO.done={};kPlanUi()});
+ const ch=()=>{if(KO.scope==='part'){const a=Math.max(1,Math.min(20,+$('#k-from').value||1)),b=Math.max(1,Math.min(20,+$('#k-to').value||20));KO.from=Math.min(a,b);KO.to=Math.max(a,b)}KO.done={};KO.s=Math.max(10,Math.min(100,+$('#k-s').value||100));KO.q1=Math.max(2,Math.min(18,+$('#k-q1').value||5));KO.q2=Math.max(KO.q1+1,Math.min(19,+$('#k-q2').value||11));m.kdir=$('#k-dir').value;save();kOut(m,src)};
+ ['k-dir','k-s','k-q1','k-q2','k-from','k-to'].forEach(i=>{const e=$('#'+i);if(e)e.onchange=ch});kOut(m,src)}
+function kOut(m,src){const P=kPlan(m,src.rows,{s:KO.s,q1:KO.q1,q2:KO.q2,dir:m.kdir||'div',from:KO.scope==='part'?KO.from:1,to:KO.scope==='part'?KO.to:KN});const el=$('#k-out');if(!P){el.innerHTML='';return}KO.last=P;KO.src=src;
+ const V={none:['warn',t('ช่วงที่เลือกไม่มีค่า K เปลี่ยน — ขยายช่วง หรือเลือกช่วงที่มีจุดทดสอบ (Q1/Q2/Q3)','No K changes in this range — widen it or pick a zone that was tested (Q1/Q2/Q3)')],ok:['ok',t('แผนนี้ผ่านทุกจุดที่ทดสอบ และอยู่ในกรอบปลอดภัย','Plan passes all tested points and stays inside safe limits')],
   jump:['bad',t('เส้น K ใหม่มีจุดกระโดดเกิน '+KJUMP+'% (Reader จะไม่ผ่านตรวจ) — ลดความแรง หรือขยับโซน','New curve has a jump over '+KJUMP+'% (Reader check would fail) — lower strength or move zones')],
   over:['warn',t('K บางตัวเปลี่ยนเกิน ±'+ST.maxadj+'% (กรอบที่ตั้ง) — ต้องให้ QC อนุมัติ และตรวจกลไก/เซ็นเซอร์ก่อน','Some K change more than ±'+ST.maxadj+'% — needs QC approval and a mechanics / sensor check')],
   bad:['warn',t('ปรับแล้วบางจุดยังไม่ผ่าน — ดูตารางคาดการณ์ หรือเพิ่มความแรง','Some points still fail after the change — see prediction or raise strength')]}[P.verdict];
  el.innerHTML=`<div class="msg ${V[0]}">${V[1]}<small>${t('เปลี่ยนมากสุด','Max change')} ${f2(P.maxChg)}% · ${t('กระโดดมากสุดระหว่าง K','Max step')} ${f2(P.maxJump)}%</small></div>${kChart(m.kcur,P.nw)}
- <div style="overflow-x:auto"><table style="font-size:13.5px"><tr><th>K</th><th class="num">${t('เดิม','Old')}</th><th class="num">${t('ใหม่ (เขียนค่านี้)','New (write this)')}</th><th class="num">Δ%</th></tr>${m.kcur.map((_,i)=>`<tr><td><b>K${i+1}</b></td><td class="num">${m.kcur[i].toLocaleString()}</td><td class="num"><b style="color:var(--gold)">${P.nw[i].toLocaleString()}</b></td><td class="num" style="color:${Math.abs(P.chg[i])>ST.maxadj?'var(--bad)':'var(--mut)'}">${fx(P.chg[i],2)}%</td></tr>`).join('')}</table></div>
+ <div class="msg info" style="margin-top:10px"><b>${t('ต้องเขียนใน Reader','To write in Reader')} ${P.changed.length} ${t('ตัว','value(s)')}</b><small>${P.changed.length?P.changed.map(i=>'K'+(i+1)).join(' · '):'—'}${P.changed.length&&P.changed.length<KN?' · '+t('ตัวที่เหลือ ไม่ต้องแตะ','the rest stay untouched'):''}</small></div>
+ <div style="overflow-x:auto"><table style="font-size:14px"><tr><th>K</th><th class="num">${t('เดิม','Old')}</th><th class="num">${t('ใหม่ (เขียนค่านี้)','New (write this)')}</th><th class="num">Δ%</th><th>${t('เขียนแล้ว','Done')}</th></tr>${m.kcur.map((_,i)=>{const c=P.nw[i]!==m.kcur[i];return `<tr style="${c?'background:#fff8e1':'opacity:.5'}"><td><b>K${i+1}</b></td><td class="num">${m.kcur[i].toLocaleString()}</td><td class="num">${c?`<b style="color:#8a5a00;font-size:1.1em">${P.nw[i].toLocaleString()}</b>`:t('ไม่เปลี่ยน','keep')}</td><td class="num" style="color:${Math.abs(P.chg[i])>ST.maxadj?'var(--bad)':'var(--mut)'}">${c?fx(P.chg[i],2)+'%':''}</td><td>${c?`<input type="checkbox" class="kwchk" data-i="${i}" ${KO.done[i]?'checked':''} style="width:22px;height:22px">`:''}</td></tr>`}).join('')}</table></div>
+ <p class="hint" id="k-wprog"></p>
  <h3 style="margin-top:10px">${t('คาดการณ์ error หลังเขียน','Predicted error after writing')}</h3>
  <div class="row">${P.pred.map(p=>`<span class="badge b-${p.ok?'ok':'bad'}">${p.name} ${fx(p.e)}%</span>`).join('')}</div>
  <div class="row" style="margin-top:10px"><button class="btn gold" data-act="k-copy">📋 ${t('คัดลอกชุด K ใหม่ (ไปวางใน Reader)','Copy new K set (paste into Reader)')}</button>
- <button class="btn pri" data-act="k-saveplan" ${P.verdict==='jump'?'disabled':''}>💾 ${t('บันทึกแผน (สำรอง K เดิมไว้)','Save plan (keeps old K)')}</button></div>
- <div class="msg info">${t('ขั้นตอนเขียน','To write')}:<small>1) ${t('กดบันทึกแผน (ระบบเก็บ K เดิมทั้งชุดไว้ใน UID นี้)','Save plan (old K set is stored under this UID)')} → 2) ${t('Reader → "แก้ไขค่ามิเตอร์ที่ใช้งานอยู่ (Service)" วาง/พิมพ์ K ใหม่','Reader → "Edit live meter (Service)" and enter the new K')} → 3) ${t('กลับมาอ่าน K ซ้ำด้วย Reader แล้ววางในช่อง 5) เพื่อตรวจว่าเขียนถูกทุกตัว','re-read K in Reader and paste in step 5 to verify every value')}</small></div>`}
+ <button class="btn pri" data-act="k-saveplan" ${(P.verdict==='jump'||P.verdict==='none')?'disabled':''}>💾 ${t('บันทึกแผน (สำรอง K เดิมไว้)','Save plan (keeps old K)')}</button></div>
+ <div class="msg info">${t('ขั้นตอนเขียน','To write')}:<small>1) ${t('กดบันทึกแผน (ระบบเก็บ K เดิมทั้งชุดไว้ใน UID นี้)','Save plan (old K set is stored under this UID)')} → 2) ${t('Reader → "แก้ไขค่ามิเตอร์ที่ใช้งานอยู่ (Service)" วาง/พิมพ์ K ใหม่','Reader → "Edit live meter (Service)" and enter the new K')} → 3) ${t('กลับมาอ่าน K ซ้ำด้วย Reader แล้ววางในช่อง 5) เพื่อตรวจว่าเขียนถูกทุกตัว','re-read K in Reader and paste in step 5 to verify every value')}</small></div>`
+ const wp=()=>{const n=P.changed.filter(i=>KO.done[i]).length;const e=$('#k-wprog');if(e)e.textContent=t('เขียนแล้ว ','Written ')+n+'/'+P.changed.length+(n===P.changed.length&&n?' ✔ '+t('ครบ — ไปขั้น 5 อ่านกลับตรวจ','all done — go to step 5 and read back'):'')};
+ $$('.kwchk').forEach(c=>c.onchange=()=>{KO.done[c.dataset.i]=c.checked;wp()});wp()}
 function copyTxt(txt){(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast(t('คัดลอกแล้ว','Copied')),()=>{const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast(t('คัดลอกแล้ว','Copied'))}catch(e){toast(txt)}ta.remove()})}
 const kTxt=a=>a.map((v,i)=>'K'+(i+1)+' '+v).join('\n');
 function kHist(m,only){const L=m.ev.filter(e=>only==='adj'?e.type==='adj':['kread','kplan','kverify','adj'].includes(e.type)).slice().reverse();
@@ -460,7 +472,7 @@ function kHist(m,only){const L=m.ev.filter(e=>only==='adj'?e.type==='adj':['krea
  const lbl={kread:t('อ่านชุด K','Read K'),kplan:t('แผนปรับ K','K plan'),kverify:t('ตรวจหลังเขียน','Verified'),adj:t('ปรับค่าคงที่เดียว','Single constant')};
  const sel=S.kh?m.ev.find(e=>e.ts===S.kh):null;
  return`<div class="card"><h3>🕘 ${t('ประวัติค่าคงที่ (ดูค่าเก่าได้)','Constant history (see old values)')}</h3><div style="overflow-x:auto"><table style="font-size:13.5px"><tr><th>${t('เวลา','Time')}</th><th>${t('ผู้ปฏิบัติงาน','Operator')}</th><th>${t('รายการ','Event')}</th><th></th></tr>
- ${L.map(e=>{const d=e.data;const sum=e.type==='adj'?`${esc(d.old)} → <b>${esc(d.new)}</b>`:e.type==='kplan'?`${t('เปลี่ยนมากสุด','max')} ${d.maxChg}%${d.rollback?' · '+t('ย้อนกลับ','rollback'):''}`:e.type==='kverify'?(d.pass?'✔ '+t('ตรงแผน','matches plan'):'✖ '+d.diff.length):`K1 ${d.k[0]} … K20 ${d.k[19]}`;
+ ${L.map(e=>{const d=e.data;const sum=e.type==='adj'?`${esc(d.old)} → <b>${esc(d.new)}</b>`:e.type==='kplan'?`${d.scope?'K'+d.scope[0]+'–K'+d.scope[1]+' · '+(d.changed?d.changed.length:'')+' '+t('ตัว','values')+' · ':''}${t('เปลี่ยนมากสุด','max')} ${d.maxChg}%${d.rollback?' · '+t('ย้อนกลับ','rollback'):''}`:e.type==='kverify'?(d.pass?'✔ '+t('ตรงแผน','matches plan'):'✖ '+d.diff.length):`K1 ${d.k[0]} … K20 ${d.k[19]}`;
   const canView=e.type!=='kverify';return`<tr><td>${fmtT(e.ts)}</td><td>${esc(e.op||'—')}</td><td>${lbl[e.type]}<br><span class="hint">${sum}</span></td><td>${canView?`<button class="btn sm" data-act="kh-view" data-v="${e.ts}">${S.kh===e.ts?t('ซ่อน','Hide'):t('ดูค่าเก่า','View')}</button>`:''}</td></tr>`}).join('')}</table></div>
  ${sel?kHistView(m,sel):''}</div>`}
 function kHistView(m,e){const d=e.data;
@@ -481,7 +493,8 @@ function khRollback(v){const m=curM(),e=m&&m.ev.find(x=>x.ts===+v);if(!e||e.type
 function kCopy(){const P=KO.last;if(!P)return;const txt=P.nw.map((v,i)=>'K'+(i+1)+' '+v).join('\n');(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast(t('คัดลอกแล้ว','Copied')),()=>{const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast(t('คัดลอกแล้ว','Copied'))}catch(e){toast(txt)}ta.remove()})}
 function kSavePlan(){const m=curM(),P=KO.last;if(!P)return;
  if(P.verdict==='over'&&prompt(t('K เปลี่ยนเกินกรอบ — ให้ QC พิมพ์ UID เพื่ออนุมัติ','Change exceeds limit — QC types the UID to approve'))!==m.uid){toast(t('UID ไม่ตรง — ยกเลิก','UID mismatch — cancelled'));return}
- addEv(m,'kplan',{base:m.kcur.slice(),new:P.nw.slice(),dir:m.kdir,strength:KO.s,zones:[KO.q1,KO.q2],pred:P.pred.map(p=>({n:p.name,e:+p.e.toFixed(3)})),maxChg:+P.maxChg.toFixed(3),approved:P.verdict==='over'});
+ if(!confirm(t('บันทึกแผนปรับ K ช่วง K'+P.from+'–K'+P.to+' ('+P.changed.length+' ตัว) ใช่หรือไม่?\nค่า K เดิมทั้งชุดจะถูกสำรองไว้','Save K plan for K'+P.from+'–K'+P.to+' ('+P.changed.length+' values)?\nThe old K set is kept as backup')))return;
+ addEv(m,'kplan',{base:m.kcur.slice(),new:P.nw.slice(),scope:[P.from,P.to],changed:P.changed.map(i=>i+1),dir:m.kdir,strength:KO.s,zones:[KO.q1,KO.q2],pred:P.pred.map(p=>({n:p.name,e:+p.e.toFixed(3)})),maxChg:+P.maxChg.toFixed(3),approved:P.verdict==='over'});
  save();toast(t('บันทึกแผนแล้ว — ไปเขียนใน Reader','Plan saved — write it in Reader'));vK()}
 function kVerUi(){const m=curM(),el=$('#k-ver'),pl=lastOf(m,'kplan'),V=lastOf(m,'kverify');
  if(!pl||(V&&V.ts>pl.ts&&V.data.pass)){el.innerHTML=pl&&V?`<div class="card"><h3>5) ${t('ตรวจหลังเขียน','Verify after write')}</h3><div class="msg ok">${t('เขียนและตรวจครบแล้ว ('+fmtT(V.ts)+') — ไปทดสอบยืนยันที่แท็บ ②','Written and verified ('+fmtT(V.ts)+') — now retest in tab ②')}</div></div>`:'';return}
@@ -533,7 +546,7 @@ function evText(e){const d=e.data;
  if(e.type==='test')return(d.pass?`<span class="badge b-ok">${t('ผ่าน','PASS')}</span>`:`<span class="badge b-bad">${t('ไม่ผ่าน','FAIL')}</span>`)+' '+d.rows.map(r=>`${r.name} ${fx(r.e)}%${r.custom?'*':''}`).join(' · ')+(d.rows.some(r=>r.custom)?` <span class="badge b-warn">${t('เกณฑ์กำหนดเอง','custom limit')}</span>`:'')+` <span class="hint">(V ${d.rows.map(r=>r.vr).join('/')} L · k=${esc(d.k)})</span>`;
  if(e.type==='adj')return`${t('ปรับค่าคงที่','Constant')} ${esc(d.old)} → <b>${esc(d.new)}</b> (${fx(d.adjPct,3)}%) · ${t('คาด','pred')} ${d.pred.map(p=>p.n+' '+fx(p.e)+'%').join(' · ')}`;
  if(e.type==='kread')return t('อ่านชุด K1–K20','Read K1–K20 set')+` <span class="hint">K1 ${d.k[0]} … K20 ${d.k[19]}</span>`;
- if(e.type==='kplan')return t('แผนปรับ K','K plan')+` (${d.dir}, ${d.strength}%) ${t('เปลี่ยนมากสุด','max')} ${d.maxChg}% · ${t('คาด','pred')} ${d.pred.map(p=>p.n+' '+fx(p.e)+'%').join(' · ')}`+(d.approved?' <span class="badge b-warn">QC</span>':'')+(d.rollback?' <span class="badge b-warn">'+t('ย้อนกลับ','rollback')+'</span>':'');
+ if(e.type==='kplan')return t('แผนปรับ K','K plan')+(d.scope?` <b>K${d.scope[0]}–K${d.scope[1]}</b>`:'')+` (${d.dir}, ${d.strength}%) ${t('เปลี่ยนมากสุด','max')} ${d.maxChg}% · ${t('คาด','pred')} ${d.pred.map(p=>p.n+' '+fx(p.e)+'%').join(' · ')}`+(d.approved?' <span class="badge b-warn">QC</span>':'')+(d.rollback?' <span class="badge b-warn">'+t('ย้อนกลับ','rollback')+'</span>':'');
  if(e.type==='kverify')return (d.pass?`<span class="badge b-ok">${t('K เขียนตรงแผน','K matches plan')}</span>`:`<span class="badge b-bad">${t('K ไม่ตรงแผน','K mismatch')} ${d.diff.length}</span>`);
  if(e.type==='batt'){if(d.kind==='life')return`${t('ประเมินอายุแบต','Battery life est.')} ${d.years} ${t('ปี','y')} (${t('เป้า','target')} ${d.target}) ${d.pass?'✔':'✖'}`;return`${d.kind==='install'?t('แรงดันติดตั้ง','Install voltage'):t('ตรวจแรงดัน','Voltage check')} ${d.v} V (${d.min}–${d.max}) ${d.pass?'✔':'✖'}`}
  return esc(JSON.stringify(d))}
@@ -633,7 +646,9 @@ function unlock(){$('#lock').style.display='none';$('#app').style.display='block
 function tryPw(){const p=$('#pw').value.trim();if(sha256('fsl-meterlab:'+p)===BENCH_HASH){SS.set('fsl.benchOk','1');unlock()}else $('#lk-e').textContent=t('รหัสไม่ถูกต้อง','Incorrect code')}
 lockText();$('#lk-b').onclick=tryPw;$('#pw').onkeydown=e=>{if(e.key==='Enter')tryPw()};
 $('#lk-lang').onclick=()=>{S.lang=S.lang==='th'?'en':'th';LS.set('fsl.lang',S.lang);lockText()};
-if(SS.get('fsl.benchOk')==='1')unlock();
+let FRAMED=false;try{FRAMED=window.top!==window&&window.parent.location.origin===location.origin}catch(e){FRAMED=false}
+if(FRAMED){const h=document.querySelector('header .sp');if(h)h.insertAdjacentHTML('afterend','<span class="pill on" style="background:#1e8b4c;border-color:#1e8b4c;color:#fff">🏭 '+t('โหมดหน้างานผลิต · ไม่ต้องใส่รหัส','Production floor · no code needed')+'</span>');unlock()}
+else if(SS.get('fsl.benchOk')==='1')unlock();
 if('serviceWorker' in navigator){/* no SW: this tool always loads fresh */}
 </script>
 </body>
