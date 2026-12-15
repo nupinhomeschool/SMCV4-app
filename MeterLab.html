@@ -138,6 +138,9 @@ function summary(k){var p=k.prediction||{},s=k.sample||{};return'🔑 ชุด 
  +'กลุ่มตัวอย่าง '+(s.n||'?')+' ตัว (ใช้วิเคราะห์ '+(s.nUsed||'?')+' ตัว'+(s.nOut?' · ตัดออก '+s.nOut+' ตัวผิดปกติ':'')+')\n'
  +'โอกาสผ่านทุกน้ำ (ถ้าเซ็นเซอร์/บอดี้/ใบพัดปกติ): ก่อนปรับ '+pc(p.passBefore)+' → ใช้ K ชุดนี้ '+pc(p.passAfter)+(p.lo!=null?' (ช่วง 95% '+pc(p.lo)+'–'+pc(p.hi)+')':'')+'\n'
  +(k.validated?'ผลทดสอบยืนยันจริง: ผ่าน '+k.validated.pass+'/'+k.validated.n+'\n':'')+text(k)}
+function readerText(k,o){o=o||{};var s=k.sample||{},p=k.prediction||{};var prof={id:'ks:'+k.id,name:o.name||('ชุด K '+k.key+' '+dthai(k.date)+(k.round?' '+k.round:'')),model:k.model,size:+k.size,k:k.K.slice(),dir:o.dir==null?1:o.dir,uart:o.uart||0,calc:o.calc==null?1:o.calc,logMin:o.logMin||15,
+ note:o.note||('ตัวอย่าง '+(s.nUsed||'?')+' ตัว'+(p.passAfter!=null?' · โอกาสผ่าน '+pc(p.passAfter):'')+(k.validated?' · ยืนยันจริง '+k.validated.pass+'/'+k.validated.n:'')),src:'ทะเบียนชุด K',ts:Date.now()};
+ return'SMCV4-CONFIG\n'+JSON.stringify({app:'SMCV4',v:1,profiles:[prof]})}
 /* ---------- charts ---------- */
 function chart(k,cur,w,h){w=w||620;h=h||260;var a=k.K0&&k.K0.length===20?k.K0:null,b=k.K,c=cur&&cur.length===20?cur:null,all=[].concat(b,a||[],c||[]),lo=Math.min.apply(0,all)*.97,hi=Math.max.apply(0,all)*1.03,
  X=function(i){return 50+i*(w-72)/19},Y=function(v){return h-34-(v-lo)/(hi-lo)*(h-66)};
@@ -173,7 +176,7 @@ function css(){if(document.getElementById('ksv-css'))return;var s=document.creat
 function copy(t){try{navigator.clipboard.writeText(t)}catch(e){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(_){}a.remove()}}
 function download(n,t,m){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m||'text/plain'}));a.download=n;a.click()}
 function imp(obj){if(!obj||obj.schema!=='smcv.kset/1'||!obj.K||obj.K.length!==20)throw new Error('ไม่ใช่ไฟล์ชุด K ของ SMCV4');if(!obj.id)obj.id='KS-'+Date.now();add(obj);return obj}
-window.KSV={list:list,get:get,add:add,remove:remove,setActive:setActive,update:update,active:active,forSize:forSize,name:name,dthai:dthai,wilson:wilson,conf:conf,pc:pc,text:text,summary:summary,chart:chart,flowBars:flowBars,gauge:gauge,table:table,css:css,CSS:CSS,copy:copy,download:download,imp:imp,esc:esc,fmt:fmt};
+window.KSV={list:list,get:get,add:add,remove:remove,setActive:setActive,update:update,active:active,forSize:forSize,name:name,dthai:dthai,wilson:wilson,conf:conf,pc:pc,text:text,summary:summary,readerText:readerText,chart:chart,flowBars:flowBars,gauge:gauge,table:table,css:css,CSS:CSS,copy:copy,download:download,imp:imp,esc:esc,fmt:fmt};
 try{css()}catch(e){}
 })();
 
@@ -200,7 +203,7 @@ function sha256(msg){const b=new TextEncoder().encode(msg),l=b.length,n=((l+9+63
 const BENCH_HASH='36903441c5c5786524b3842148c383330f6ed1fdc1f5631f59d553c06e958437';
 
 /* ============ state ============ */
-const S={tab:'reg',lang:(new URLSearchParams(location.search).get('lang')||LS.get('fsl.lang')||'th')==='en'?'en':'th',mode:LS.get('fsl.meterlab.mode')==='demo'?'demo':'real',cur:null,draft:null,sel:null,q:'',imp:null,kh:null};
+const S={tab:'job',lang:(new URLSearchParams(location.search).get('lang')||LS.get('fsl.lang')||'th')==='en'?'en':'th',mode:LS.get('fsl.meterlab.mode')==='demo'?'demo':'real',cur:null,draft:null,sel:null,q:'',imp:null,kh:null};
 const t=(a,b)=>S.lang==='th'?a:b;
 const DEF={op:'',ops:[],bench:'',vmin:3.07,vmax:3.20,target:50,maxadj:3,dec:4,limLow:'',limHigh:'',v0:5,v1:10,v2:20};
 let ST=Object.assign({},DEF,(()=>{try{return JSON.parse(LS.get('fsl.meterlab.settings.v1'))||{}}catch(e){return {}}})());
@@ -281,7 +284,7 @@ function chart(rows,pred,w=560,h=250){
  return s+'</svg>'}
 
 /* ============ UI shell ============ */
-const TABS=[['reg',['① ลงทะเบียน/อ่าน UID','① Register / read UID']],['test',['② ทดสอบ','② Test']],['adj',['③ ปรับรวม (ตัวคูณเดียว)','③ Single factor']],['k',['④ ปรับค่า K','④ Adjust K']],['batt',['⑤ แบตเตอรี่','⑤ Battery']],['qa',['⑥ ประวัติ / QA','⑥ History / QA']]];
+const TABS=[['job',['▶ ทำงานหน้างาน','▶ Field job']],['reg',['① ลงทะเบียน/อ่าน UID','① Register / read UID']],['test',['② ทดสอบ','② Test']],['adj',['③ ปรับรวม (ตัวคูณเดียว)','③ Single factor']],['k',['④ ปรับค่า K','④ Adjust K']],['batt',['⑤ แบตเตอรี่','⑤ Battery']],['qa',['⑥ ประวัติ / QA','⑥ History / QA']]];
 function curM(){return S.cur&&DB.meters[S.cur]||null}
 function shell(){
  $('#h-lang').textContent=S.lang==='th'?'EN':'TH';
@@ -290,7 +293,7 @@ function shell(){
  const db=$('#demobar');db.style.display=S.mode==='demo'?'block':'none';db.textContent=t('DEMO — ข้อมูลตัวอย่างเท่านั้น แยกจากข้อมูลจริง ห้ามนำไปอ้างอิง','DEMO — sample data only, kept separate from real data. Not for reference.');
  $('#nav').innerHTML=TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" class="${S.tab===k?'on':''}">${esc(t(l[0],l[1]))}</button>`).join('');
  const m=curM();opbar(m);
- $('#bar').innerHTML=m?`<div class="mid"><b>${esc(m.uid)}</b> · ${esc(m.model)}${m.serial?' · '+esc(m.serial):''}</div>${badge(status(m))}`:`<div class="mid">${t('ยังไม่ได้เลือกมิเตอร์ — เริ่มที่แท็บ ① หรือเลือกใน ⑥','No meter selected — start at ① or pick one in ⑥')}</div>`;
+ $('#bar').innerHTML=jobBar()+(m?`<div class="mid"><b>${esc(m.uid)}</b> · ${esc(m.model)}${m.serial?' · '+esc(m.serial):''}</div>${badge(status(m))}`:`<div class="mid">${t('ยังไม่ได้เลือกมิเตอร์ — เริ่มที่แท็บ ▶ ทำงานหน้างาน','No meter selected — start at ▶ Field job')}</div>`);
  document.documentElement.lang=S.lang;document.title='FSL MeterLab · '+t('ทดสอบมาตร ปรับค่าคงที่ ตรวจสอบ SMCV4','meter test, constant adjust, QA');
 }
 function nextStep(m){if(!m)return null;const T=lastOf(m,'test'),P=lastOf(m,'kplan'),V=lastOf(m,'kverify'),A=lastOf(m,'adj');
@@ -306,8 +309,8 @@ function opbar(m){const el=$('#opbar');const nx=nextStep(m);
  const i=$('#op-i');i.oninput=()=>{ST.op=i.value;i.classList.toggle('need',!i.value.trim())};
  i.onchange=()=>{ST.op=i.value.trim();if(ST.op){ST.ops=[ST.op].concat((ST.ops||[]).filter(n=>n!==ST.op)).slice(0,10)}saveSt();i.classList.toggle('need',!ST.op);toast(ST.op?t('ผู้ปฏิบัติงาน: ','Operator: ')+ST.op:t('ยังไม่ได้ใส่ชื่อ','Name is empty'))}}
 function needOp(){if(String(ST.op||'').trim())return true;const i=$('#op-i');toast(t('ใส่ชื่อผู้ปฏิบัติงานก่อนบันทึก (ช่องด้านบน)','Enter the operator name above before saving'));if(i){i.focus();i.scrollIntoView({block:'center'})}return false}
-const OPACT=['save-reg','save-test','save-adj','k-saveplan','k-verify','k-parse','save-bv','save-life','do-imp','kh-rollback','ks-use'];
-function render(){shell();({reg:vReg,test:vTest,adj:vAdj,k:vK,batt:vBatt,qa:vQa})[S.tab]();window.scrollTo(0,0)}
+const OPACT=['save-reg','save-test','save-adj','k-saveplan','k-verify','k-parse','save-bv','save-life','do-imp','kh-rollback','ks-use','j-type','j-write','j-parse','j-vparse'];
+function render(){shell();({job:vJob,reg:vReg,test:vTest,adj:vAdj,k:vK,batt:vBatt,qa:vQa})[S.tab]();window.scrollTo(0,0)}
 function needMeter(){const m=curM();if(m)return m;$('#main').innerHTML=`<div class="card"><h2>${t('ยังไม่ได้เลือกมิเตอร์','No meter selected')}</h2><p class="sub">${t('ลงทะเบียน/อ่าน UID ที่แท็บ ① ก่อน หรือเลือกจากประวัติ','Register / read a UID in tab ① first, or pick from history.')}</p><button class="btn pri" data-act="tab" data-v="reg">${t('ไปแท็บ ①','Go to ①')}</button> <button class="btn" data-act="tab" data-v="qa">${t('เลือกจากประวัติ','Pick from history')}</button></div>`;return null}
 
 /* ============ ① register ============ */
@@ -498,7 +501,7 @@ function ksCard(m){if(!window.KSV||!m)return'';const opts=ksOpts(m),ij=ksJob(m),
  h+=warn+(ind?`<div class="msg info"><b>🎯 ${t('K เฉพาะตัว','Individual K')} ${esc(m.mid)}</b> · ${t('คำนวณจากผลทดสอบของมิเตอร์ตัวนี้เอง (ใบงาน '+KSV.dthai(ks.date)+' · '+esc(ks.round||'')+')','computed from this meter\'s own test (job '+KSV.dthai(ks.date)+')')}<small>${t('คาดว่าผ่านทุกน้ำถ้าเซ็นเซอร์/บอดี้/ใบพัดปกติ — ต้องเขียนแล้วทดสอบยืนยัน','Expected to pass all flows if sensor/body/impeller are fine — write, then retest.')}</small></div>`:KSV.gauge(ks));
  h+=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px"><div>${KSV.chart(ks,m.kcur||null,560,240)}</div><div>${KSV.table(ks,m.kcur||null)}</div></div>`;
  if(!ind)h+=`<h4 style="margin:10px 0 4px;font-size:.92rem">🎯 ${t('โอกาสผ่านแยกตามอัตราไหล','Pass chance by flow')}</h4>${KSV.flowBars(ks)}`;
- h+=`<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn pri" data-act="ks-use" data-v="${esc(sel||ks.id)}">✅ ${t('ใช้ชุดนี้ → ทำแผน K','Use this set → make K plan')}</button><button class="btn" data-act="ks-copy" data-v="${esc(sel||ks.id)}">📋 ${t('คัดลอก K1–K20','Copy K1–K20')}</button><label class="btn sm" style="cursor:pointer">📂 ${t('นำเข้าชุด K','Import K set')}<input type="file" accept=".json" id="ks-f" hidden></label></div>
+ h+=`<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn pri" data-act="ks-use" data-v="${esc(sel||ks.id)}">✅ ${t('ใช้ชุดนี้ → ทำแผน K','Use this set → make K plan')}</button><button class="btn" data-act="ks-rcopy" data-v="${esc(sel||ks.id)}">📋 ${t('คัดลอกไปวางใน Reader','Copy for Reader')}</button><button class="btn" data-act="ks-copy" data-v="${esc(sel||ks.id)}">📋 ${t('คัดลอก K1–K20','Copy K1–K20')}</button><label class="btn sm" style="cursor:pointer">📂 ${t('นำเข้าชุด K','Import K set')}<input type="file" accept=".json" id="ks-f" hidden></label></div>
  <p class="hint">${m.kcur?t('ระบบเทียบกับ K ปัจจุบันของมิเตอร์ (เส้นม่วง) แล้วสร้างแผน K → เขียนใน Reader (Service) → ตรวจหลังเขียนในหน้านี้','Compared with the meter\'s current K (purple); creates a K plan → write in Reader (Service) → verify here.'):t('⚠ ยังไม่ได้อ่าน K ปัจจุบันจาก Reader — ถ้ากด "ใช้ชุดนี้" ระบบจะใช้ K ชุดที่ใช้ทดสอบเป็นค่าเดิม (ควรอ่านจาก Reader ก่อน)','⚠ Current K not read from Reader yet — the tested K set will be used as the base (read from Reader first if possible).')}</p></div>`;return h}
 function ksGet(m,v){if(v==='IND'||String(v).startsWith('IND-')){const ij=ksJob(m);return ij?{schema:'smcv.kset/1',id:'IND-'+m.mid,kind:'individual',key:'MJ'+ij.j.size,size:ij.j.size,date:ij.j.created,K0:ij.j.K0,K:ij.z.K,sample:{n:ij.j.meters.length,nUsed:1},prediction:{}}:null}return KSV.get(v)}
 function ksUse(v){const m=curM();if(!m)return;const ks=ksGet(m,v);if(!ks)return;const base=(m.kcur||ks.K0||[]).slice();if(base.length!==KN){toast(t('ไม่มี K เดิม — อ่านจาก Reader ก่อน','No base K — read from Reader first'));return}
@@ -508,7 +511,88 @@ function ksUse(v){const m=curM();if(!m)return;const ks=ksGet(m,v);if(!ks)return;
  if(maxChg>ST.maxadj&&!confirm(t('K เปลี่ยนมากสุด '+fx(maxChg,1)+'% เกินเพดาน '+ST.maxadj+'% — ใช้ต่อหรือไม่?','Max change '+fx(maxChg,1)+'% exceeds limit '+ST.maxadj+'% — continue?')))return;
  if(jump&&!confirm(t('มีจุดกระโดดเกิน '+KJUMP+'% ระหว่าง K ที่ติดกัน — ใช้ต่อหรือไม่?','Jump over '+KJUMP+'% between adjacent K — continue?')))return;
  const p=ks.prediction||{};addEv(m,'kplan',{base,new:nw,scope:[1,KN],changed,dir:m.kdir||'div',strength:100,zones:[KO.q1,KO.q2],pred:[],maxChg:+maxChg.toFixed(3),approved:true,kset:{id:ks.id,kind:ks.kind||'common',date:ks.date,n:(ks.sample||{}).nUsed,pass:p.passAfter==null?null:+p.passAfter.toFixed(3)}});
- save();toast(t('สร้างแผน K จากชุด '+ks.id+' แล้ว — เขียนใน Reader แล้วตรวจหลังเขียน','K plan created from '+ks.id+' — write it in Reader, then verify'));S.tab='k';render()}
+ save();toast(t('สร้างแผน K จากชุด '+ks.id+' แล้ว — เขียนใน Reader แล้วตรวจหลังเขียน','K plan created from '+ks.id+' — write it in Reader, then verify'));S.tab=(S.job&&S.job.uid===m.uid)?'job':'k';render()}
+
+/* ===== ▶ ทำงานหน้างาน (Field job): วางมิเตอร์ → อ่าน → ประมวลผล → ปรับ/เขียน K → ตรวจ → จบงาน ===== */
+const JT={
+ water:{i:'🧪',th:'ปรับ K ระหว่างทดสอบน้ำ',d:'ทดสอบน้ำไหล → คำนวณ/เลือก K ใหม่ → เขียน → ทดสอบยืนยัน',steps:['read','test','plan','write','verify','retest']},
+ repair:{i:'🔧',th:'ซ่อม / เปลี่ยนชิ้นส่วน',d:'อ่านค่าเดิมก่อน → เลือก K → เขียน → ตรวจ → ทดสอบน้ำ',steps:['read','plan','write','verify','retest']},
+ kset:{i:'📦',th:'ตั้ง K ตามชุดที่ประกาศ',d:'มิเตอร์ใหม่/ตั้งใหม่: อ่าน → เลือกชุด K จากทะเบียน → เขียน → ตรวจ',steps:['read','plan','write','verify']},
+ check:{i:'🔍',th:'ตรวจ / อ่านค่าเฉยๆ',d:'อ่านค่า K และตรวจความต่อเนื่อง ไม่แก้ไขอะไร',steps:['read']}};
+const JS_={read:'อ่านมิเตอร์',test:'ทดสอบน้ำ',plan:'เลือก K ใหม่',write:'เขียน K',verify:'อ่านกลับตรวจ',retest:'ทดสอบยืนยัน'};
+(function(){const s=document.createElement('style');s.textContent=`.jb-wait{border:2px dashed #1e8bff;background:#eef6ff;border-radius:16px;padding:16px;text-align:center}.jb-pulse{display:inline-block;width:14px;height:14px;border-radius:50%;background:#1e8bff;animation:jbp 1.2s infinite;margin-right:8px;vertical-align:middle}@keyframes jbp{0%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}.jb-steps{display:flex;gap:4px;margin:8px 0 12px;overflow-x:auto}.jb-st{flex:1 0 auto;min-width:64px;text-align:center;font-size:12px;padding:6px 4px;border-radius:10px;background:#e9eef7;color:#5a6b88;border:2px solid transparent}.jb-st.done{background:#e3f6ea;color:#176b3a}.jb-st.now{background:#fff;border-color:#1e8bff;color:#0b2a66;font-weight:700}.jb-st b{display:block;font-size:15px}.jb-big{display:block;width:100%;text-align:left;border:2px solid #cfd9ea;background:#fff;border-radius:16px;padding:14px 16px;margin:8px 0;font:inherit;cursor:pointer;color:#0b2a66}.jb-big b{display:block;font-size:17px}.jb-big span{display:block;font-size:13px;color:#5a6b88;margin-top:3px}.jb-big:active{background:#eef6ff}.jb-how{margin:8px 0;padding-left:0;list-style:none;counter-reset:h}.jb-how li{counter-increment:h;position:relative;padding:6px 0 6px 38px;font-size:15px}.jb-how li:before{content:counter(h);position:absolute;left:0;top:4px;width:28px;height:28px;border-radius:50%;background:#0b2a66;color:#fff;text-align:center;line-height:28px;font-weight:700;font-size:14px}.jb-chip{display:inline-block;background:#eef2f9;border-radius:10px;padding:3px 9px;font-size:12px;margin:2px 4px 2px 0;color:#334}.jb-hd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.jb-hd h2{margin:0}.jb-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.jb-act .btn{min-height:50px;font-size:16px}.jbar{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#fff7e0;border:1px solid #f1d48a;border-radius:12px;padding:6px 10px;margin:6px 0;font-size:13px}`;document.head.appendChild(s)})();
+function jobLoad(){try{const j=JSON.parse(LS.get('fsl.meterlab.job')||'null');S.job=j&&DB.meters[j.uid]?j:null}catch(e){S.job=null}}
+function jobSave(){LS.set('fsl.meterlab.job',JSON.stringify(S.job||null))}
+function jEvSince(m,type,from){for(let i=m.ev.length-1;i>=0;i--){const e=m.ev[i];if(e.ts<from)break;if(e.type===type)return e}return null}
+function jState(m,j){const st=j.start,kp=jEvSince(m,'kplan',st),kv=kp&&m.ev.find(e=>e.type==='kverify'&&e.ts>kp.ts&&e.data.pass),kw=kp&&m.ev.find(e=>e.type==='kwrite'&&e.ts>=kp.ts),t1=jEvSince(m,'test',st),t2=kv&&m.ev.find(e=>e.type==='test'&&e.ts>kv.ts);
+ const done={read:!!(m.rd&&m.rd.at>=st&&m.kcur),test:!!t1,plan:!!kp,write:!!(kw||kv),verify:!!kv,retest:!!t2},steps=JT[j.type].steps;let now=steps.find(k=>!done[k])||'end';return{steps,done,now,kp,kv,kw,t1,t2}}
+function jPlanText(m,kp){const j=S.job,jet=m.jet||(kp.data.kset&&kp.data.kset.model)||'';return{jet}}
+function jReaderText(m,kp){const jet=m.jet||'MJ',size=+m.size||15,d=kp.data,ks=d.kset,name=ks?('ชุด K '+(ks.id||'')+' · '+(m.mid||'')):('K '+(m.mid||m.uid)+' '+fmtT(kp.ts)),rd=m.rd||{};
+ const p={id:'ml:'+m.uid+':'+kp.ts,name,model:jet,size,k:d.new,dir:rd.dir==null?1:rd.dir,uart:rd.uart||0,calc:rd.calc==null?1:rd.calc,logMin:rd.log||15,note:(ks?'จากทะเบียนชุด K ':'คำนวณจากผลทดสอบ ')+fmtT(kp.ts)+(ks&&ks.n?' · ตัวอย่าง '+ks.n+' ตัว':'')+(ks&&ks.pass!=null?' · โอกาสผ่าน '+Math.round(ks.pass*100)+'%':''),src:'MeterLab',ts:Date.now()};
+ return 'SMCV4-CONFIG\n'+JSON.stringify({app:'SMCV4',v:1,profiles:[p]})}
+function jStepBar(m,j,S2){return`<div class="jb-steps">${S2.steps.map((k,i)=>`<div class="jb-st ${S2.done[k]?'done':S2.now===k?'now':''}"><b>${S2.done[k]?'✓':i+1}</b>${JS_[k]}</div>`).join('')}</div>`}
+function jMeterHd(m){const rd=m.rd||{},K=m.kcur,st=K?kSteps(K):[],jump=st.filter(x=>isFinite(x)&&Math.abs(x)>KJUMP).length;
+ return`<div class="card"><div class="jb-hd"><h2>${m.mid?esc(m.mid):esc(m.uid)}</h2>${badge(status(m))}</div><div style="margin-top:4px">${m.size?`<span class="jb-chip">ขนาด ${esc(m.size)} mm</span>`:''}${m.jet?`<span class="jb-chip">${m.jet==='SJ'?'Single Jet':'Multijet'}</span>`:''}<span class="jb-chip">UID ${esc(m.uid)}</span>${rd.at?`<span class="jb-chip">อ่านล่าสุด ${fmtT(rd.at)}${rd.part?' (อ่านเร็ว)':''}</span>`:''}${rd.clk?`<span class="jb-chip">นาฬิกามิเตอร์ ${esc(rd.clk)}</span>`:''}${rd.log?`<span class="jb-chip">บันทึกทุก ${rd.log} นาที</span>`:''}${m.fw?`<span class="jb-chip">FW ${esc(m.fw)}</span>`:''}</div>
+ ${K?`<div class="msg ${jump?'bad':'ok'}" style="margin-top:8px">${jump?`⚠ K ปัจจุบันมีจุดกระโดดเกิน ${KJUMP}% ${jump} จุด — ควรแก้`:'✓ อ่าน K ปัจจุบันได้ครบ 20 ค่า เส้นต่อเนื่องดี'}<small>K1 ${K[0].toLocaleString()} · K10 ${K[9].toLocaleString()} · K20 ${K[19].toLocaleString()}</small></div>`:`<div class="msg warn" style="margin-top:8px">ยังไม่มี K ปัจจุบันของมิเตอร์ตัวนี้ — อ่านจาก Reader (ดูด้านล่าง)</div>`}</div>`}
+function jReadPanel(m,verify){return`<div class="card"><h3>${verify?'② อ่านกลับ เพื่อตรวจหลังเขียน':'① อ่านมิเตอร์ด้วยมือถือ'}</h3><ol class="jb-how"><li>ที่แถบ Reader ด้านบน กดปุ่มฟ้า <b>“อ่าน NFC ใหม่”</b></li><li>แตะมือถือที่หัวมิเตอร์ ถือนิ่ง 1–2 วินาที จนมีเสียง/สั่น</li><li>ค่าที่อ่านจะ <b>เข้าหน้านี้เอง</b> ${verify?'และระบบเทียบกับแผน K ให้อัตโนมัติ':'ไม่ต้องกดอะไรเพิ่ม'}</li></ol><div class="jb-wait"><span class="jb-pulse"></span><b>กำลังรอรับค่าจาก Reader…</b><div class="hint" style="margin-top:4px">ถ้าอ่านแบบ “อ่านเร็ว” จะไม่มีค่า K — ให้กด “ตรวจค่า K1–K20” ในแอป แล้ววางที่ช่องด้านล่างแทน</div></div>
+ <details style="margin-top:10px"><summary><b>วางค่า K จาก Reader เอง</b> (ถ้าอ่านอัตโนมัติไม่ได้)</summary><textarea id="${verify?'j-vpaste':'j-paste'}" placeholder="K1 7,221&#10;K2 6,882&#10;…"></textarea><div class="row" style="margin-top:6px"><button class="btn pri" data-act="${verify?'j-vparse':'j-parse'}">อ่านค่าที่วาง</button></div><div id="j-msg"></div></details></div>`}
+function jPlanPanel(m,j,S2){const hasT=!!lastOf(m,'test'),sz=+m.size||0;
+ return`<div class="card"><h3>③ เลือก K ใหม่ที่จะใช้</h3><p class="hint">เลือกทางใดทางหนึ่ง — ทำแผนแล้วระบบพาไปขั้นเขียนต่อเอง</p>
+ ${j.type==='water'||hasT?`<button class="jb-big" data-act="tab" data-v="k"><b>🧮 คำนวณจากผลทดสอบน้ำ ${hasT?'':'(ยังไม่มีผลทดสอบ)'}</b><span>ใช้ error ที่ Q1/Q2/Q3 ของมิเตอร์ตัวนี้ → ได้ K ใหม่ ทั้งชุดหรือบางช่วง</span></button>`:''}
+ <div class="hint" style="margin:8px 0 2px">หรือใช้ชุด K ที่ประกาศจากผลทดสอบของกลุ่มตัวอย่าง:</div></div>${ksCard(m)}`}
+function jWritePanel(m,j,S2){const kp=S2.kp,d=kp.data,jet=m.jet,chg=d.new.map((v,i)=>(v/d.base[i]-1)*100),mx=Math.max(...chg.map(Math.abs));
+ return`<div class="card"><h3>④ เขียน K ลงมิเตอร์ (ทำในแอป Reader)</h3><div class="msg info">แผน K: เปลี่ยน <b>${(d.changed||[]).length||20}</b> ค่า · เปลี่ยนมากสุด <b>${fx(mx,1)}%</b>${d.kset?` · จากชุด <b>${esc(d.kset.id)}</b>`:''}<small>K1 ${d.base[0].toLocaleString()} → <b>${d.new[0].toLocaleString()}</b> · K10 ${d.base[9].toLocaleString()} → <b>${d.new[9].toLocaleString()}</b> · K20 ${d.base[19].toLocaleString()} → <b>${d.new[19].toLocaleString()}</b></small></div>
+ ${jet?'':`<div class="msg warn">เลือกชนิดมิเตอร์ก่อน (Reader ต้องรู้ว่าเป็นรุ่นไหน):<div class="jb-act"><button class="btn" data-act="j-jet" data-v="MJ">Multijet</button><button class="btn" data-act="j-jet" data-v="SJ">Single Jet</button></div></div>`}
+ ${m.size?'':`<div class="msg warn">ยังไม่ทราบขนาดมิเตอร์ — ใส่ที่แท็บ ① ช่อง “ขนาด (mm)” (ปกติอ่านจาก Reader อัตโนมัติ)</div>`}
+ <div class="jb-act"><button class="btn pri" data-act="j-rcopy" ${jet&&m.size?'':'disabled'}>📋 คัดลอกชุดนี้ไปวางใน Reader</button></div>
+ <ol class="jb-how"><li>เปิดแอป Reader → กด <b>“🏭 หน้าแท่นทดสอบ: เขียน K จากคลัง”</b> (ไม่ต้องใส่รหัส · แอป v79 ขึ้นไป)</li><li>กด <b>“📋 วางจากคลิปบอร์ด”</b> → ชุด K นี้จะเข้าคลัง</li><li>ที่ชุดนั้นกด <b>“🛠 เขียน K ลงมิเตอร์”</b></li><li>ปิดคลัง (✕) แล้วแตะมือถือที่มิเตอร์ ถือนิ่ง — ดูแถบ เก่า → ใหม่ แล้วยืนยัน</li></ol>
+ <div class="jb-act"><button class="btn gold" data-act="j-write">✅ เขียนเสร็จแล้ว → ไปอ่านกลับตรวจ</button></div></div>`}
+function vJob(){const m=curM(),j=S.job&&m&&S.job.uid===m.uid?S.job:null;let h=`<h2>▶ ทำงานหน้างาน</h2>`;
+ if(!m){const L=Object.values(DB.meters).sort((a,b)=>((b.rd&&b.rd.at)||b.created)-((a.rd&&a.rd.at)||a.created)).slice(0,6);
+  h+=`<p class="sub">ทำตามทีละขั้น — ระบบพาไปจนจบงาน</p><div class="card"><h3>① วางมิเตอร์ แล้วอ่านด้วยมือถือ</h3><ol class="jb-how"><li>ที่แถบ Reader ด้านบน กดปุ่มฟ้า <b>“อ่าน NFC ใหม่”</b></li><li>แตะมือถือที่หัวมิเตอร์ ถือนิ่ง 1–2 วินาที</li><li>ค่าจะ <b>เข้าหน้านี้เอง</b> แล้วเลือกประเภทงานต่อ</li></ol><div class="jb-wait"><span class="jb-pulse"></span><b>กำลังรอรับค่าจาก Reader…</b></div></div>
+  <div class="card"><h3>หรือเลือกมิเตอร์ที่เคยทำไว้</h3>${L.length?L.map(x=>`<button class="jb-big" data-act="j-pick" data-v="${esc(x.uid)}"><b>${esc(x.mid||x.uid)} ${badge(status(x))}</b><span>${x.size?x.size+' mm · ':''}${x.rd?'อ่านล่าสุด '+fmtT(x.rd.at):'ยังไม่เคยอ่านจาก Reader'}</span></button>`).join(''):'<p class="hint">ยังไม่มีมิเตอร์ในเครื่องนี้</p>'}
+  <div class="row" style="margin-top:8px"><input id="j-mid" inputmode="numeric" placeholder="พิมพ์ Meter ID 8 หลัก เช่น 69110017" style="flex:1"><button class="btn pri" data-act="j-mid">เริ่ม</button></div><div class="row" style="margin-top:6px"><button class="btn" data-act="tab" data-v="reg">📝 ลงทะเบียนเอง (UID/ข้อมูลครบ)</button></div></div>`;
+  $('#main').innerHTML=h;return}
+ h+=jMeterHd(m);
+ if(!j){h+=`<div class="card"><h3>วันนี้ทำอะไรกับมิเตอร์ตัวนี้?</h3><p class="hint">เลือกประเภทงาน ระบบจะแสดงขั้นตอนที่ต้องทำทีละขั้น</p>${Object.keys(JT).map(k=>`<button class="jb-big" data-act="j-type" data-v="${k}"><b>${JT[k].i} ${JT[k].th}</b><span>${JT[k].d}</span></button>`).join('')}<div class="jb-act"><button class="btn" data-act="j-new">⟵ เปลี่ยนมิเตอร์</button></div></div>`;$('#main').innerHTML=h;return}
+ const S2=jState(m,j);h+=`<div class="card" style="padding-bottom:6px"><div class="jb-hd"><b>${JT[j.type].i} ${JT[j.type].th}</b><span class="hint">เริ่ม ${fmtT(j.start)}</span><button class="btn sm" data-act="j-end" style="margin-left:auto">✕ ยกเลิกงาน</button></div>${jStepBar(m,j,S2)}</div>`;
+ const n=S2.now;
+ if(n==='read')h+=jReadPanel(m,false);
+ else if(n==='test')h+=`<div class="card"><h3>② ทดสอบน้ำไหล</h3><p>ตั้งอัตราไหลที่แท่น แล้วกรอกปริมาตรอ้างอิง/ที่มิเตอร์อ่านได้ ระบบคำนวณ %Error ให้</p><div class="jb-act"><button class="btn pri" data-act="tab" data-v="test">เริ่มกรอกผลทดสอบ → </button></div><p class="hint">บันทึกผลแล้วกลับมาที่หน้านี้ — ระบบจะไปขั้นถัดไปเอง</p></div>`;
+ else if(n==='plan')h+=jPlanPanel(m,j,S2);
+ else if(n==='write')h+=jWritePanel(m,j,S2);
+ else if(n==='verify')h+=jReadPanel(m,true)+(S2.kp?`<div class="card"><div class="msg info">กำลังเทียบกับแผน K ที่ทำไว้ ${fmtT(S2.kp.ts)}</div><div class="jb-act"><button class="btn" data-act="j-rcopy">📋 คัดลอกชุดที่ต้องเขียนอีกครั้ง</button></div></div>`:'');
+ else if(n==='retest')h+=`<div class="card"><h3>⑥ ทดสอบน้ำยืนยันหลังเขียน K</h3><div class="msg ok">✓ เขียน K ตรงแผนทุกค่าแล้ว</div><p>ทดสอบน้ำซ้ำเพื่อดูว่าผ่านเกณฑ์จริง — ผลนี้ใช้ตัดสินจบงาน</p><div class="jb-act"><button class="btn pri" data-act="tab" data-v="test">ไปทดสอบน้ำ → </button></div></div>`;
+ else{const T=lastOf(m,'test'),fin=S2.t2||S2.t1;h+=`<div class="card"><h3>🎉 จบงานนี้แล้ว</h3>${j.type==='check'?`<p>อ่านค่าเรียบร้อย — ไม่มีการแก้ไข</p>`:fin?`<div class="msg ${fin.data.pass?'ok':'bad'}">ผลทดสอบล่าสุด: <b>${fin.data.pass?'ผ่านทุกจุด':'ไม่ผ่าน'}</b>${fin.data.rows?'<small>'+fin.data.rows.map(r=>esc(r.name)+' '+fx(r.e,2)+'%').join(' · ')+'</small>':''}</div>${fin.data.pass?'':'<p class="hint">ไม่ผ่าน → เริ่มงานใหม่ประเภท “ปรับ K ระหว่างทดสอบน้ำ” เพื่อคำนวณ K รอบถัดไป หรือตรวจฮาร์ดแวร์ (แม่เหล็ก · Hall · ใบพัด)</p>'}`:'<p>เรียบร้อย</p>'}
+  <div class="jb-act"><button class="btn pri" data-act="j-new">▶ มิเตอร์ตัวถัดไป</button><button class="btn" data-act="tab" data-v="qa">🖨 รายงาน / ประวัติ ⑥</button><button class="btn" data-act="j-end">ปิดงานนี้ (ทำงานอื่นกับตัวเดิม)</button></div></div>`}
+ $('#main').innerHTML=h}
+function jobBar(){const m=curM(),j=S.job;if(!m||!j||j.uid!==m.uid||S.tab==='job')return'';const S2=jState(m,j),i=S2.steps.indexOf(S2.now);return`<div class="jbar"><span>${JT[j.type].i} <b>${JT[j.type].th}</b> · ขั้น ${i<0?S2.steps.length:i+1}/${S2.steps.length} · ${S2.now==='end'?'จบแล้ว':JS_[S2.now]}</span><button class="btn sm gold" data-act="tab" data-v="job">↩ กลับหน้างาน</button></div>`}
+/* ---------- รับค่าจาก Reader ---------- */
+function jVerify(m,k){const j=S.job;if(!j||j.uid!==m.uid||!JT[j.type].steps.includes('verify'))return null;const kp=jEvSince(m,'kplan',j.start);if(!kp||m.ev.some(e=>e.type==='kverify'&&e.ts>kp.ts&&e.data.pass))return null;
+ const diff=k.map((v,i)=>v===kp.data.new[i]?null:{k:i+1,got:v,want:kp.data.new[i]}).filter(Boolean);addEv(m,'kverify',{pass:!diff.length,read:k.slice(),diff,auto:true});if(!diff.length)m.kcur=k.slice();
+ return diff.length?'⚠ อ่านกลับแล้ว K ไม่ตรงแผน '+diff.length+' ค่า (เช่น K'+diff[0].k+': ได้ '+diff[0].got+' ควรเป็น '+diff[0].want+') — เขียนใหม่':'✅ อ่านกลับ: K ตรงแผนทุกค่า'}
+function jSetK(m,k){if(!m.kcur||m.kcur.some((v,i)=>v!==k[i])){m.kcur=k.slice();addEv(m,'kread',{k:k.slice(),src:'paste'})}m.rd=Object.assign({},m.rd,{at:Date.now(),hasK:true});const v=jVerify(m,k);save();toast(v||'บันทึกค่า K ที่วางแล้ว');render()}
+function onRead(r){if(!r||!/^\d{8}$/.test(String(r.mid||'')))return;if(String(r.at)===LS.get('fsl.meterlab.lastseen'))return;LS.set('fsl.meterlab.lastseen',String(r.at));if(Date.now()-r.at>30*60e3)return;
+ let uid=Object.keys(DB.meters).find(u=>DB.meters[u].mid===r.mid);const isNew=!uid;if(!uid)uid=r.uid?uidNorm(r.uid):'MID:'+r.mid;
+ const m=applyRec({uid,mid:r.mid,size:r.size>0?String(r.size):undefined,fw:r.fw||undefined,src:'reader'});
+ if(r.k&&(!m.kcur||m.kcur.some((v,i)=>v!==r.k[i]))){m.kcur=r.k.slice();addEv(m,'kread',{k:r.k.slice(),src:'reader'})}
+ m.rd={at:Date.now(),part:!!r.part,hasK:!!r.k,dir:r.dir,uart:r.uart,calc:r.calc,log:r.log,clk:r.clk,fw:r.fw};
+ let msg='📲 อ่านมิเตอร์ '+r.mid+' แล้ว'+(isNew?' (ลงทะเบียนใหม่)':'')+(r.k?'':' · ไม่มีค่า K (อ่านเร็ว)');
+ S.cur=uid;if(S.job&&S.job.uid!==uid){S.job=null;jobSave()}
+ if(r.k){const v=jVerify(m,r.k);if(v)msg=v}
+ save();toast(msg);if(['job','reg','k'].includes(S.tab)||!S.tab){S.tab='job'}render()}
+function checkLast(){try{const r=JSON.parse(LS.get('smcv.lastread')||'null');if(r)onRead(r)}catch(e){}}
+window.addEventListener('message',e=>{if(e.data&&e.data.smcvRead)try{onRead(e.data.smcvRead)}catch(x){console.warn(x)}});
+window.addEventListener('storage',e=>{if(e.key==='smcv.lastread')checkLast()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkLast()});
+function jAct(a,v){const m=curM();
+ if(a==='j-pick'){S.cur=v;S.job=null;jobSave();render()}
+ else if(a==='j-mid'){const id=($('#j-mid').value||'').trim();if(!/^\d{8}$/.test(id)){toast('Meter ID ต้องเป็นตัวเลข 8 หลัก');return}let uid=Object.keys(DB.meters).find(u=>DB.meters[u].mid===id);if(!uid){uid='MID:'+id;applyRec({uid,mid:id,src:'manual'});save()}S.cur=uid;render()}
+ else if(a==='j-type'){const rec=m.rd&&Date.now()-m.rd.at<10*60e3;S.job={uid:m.uid,type:v,start:rec?m.rd.at-1:Date.now()};jobSave();render()}
+ else if(a==='j-end'||a==='j-new'){S.job=null;jobSave();if(a==='j-new')S.cur=null;render()}
+ else if(a==='j-jet'){m.jet=v;save();render()}
+ else if(a==='j-write'){addEv(m,'kwrite',{by:'job'});save();toast('บันทึกแล้ว — ต่อไปแตะอ่านกลับเพื่อตรวจ');render()}
+ else if(a==='j-parse'||a==='j-vparse'){const k=parseK($(a==='j-parse'?'#j-paste':'#j-vpaste').value);if(!k){$('#j-msg').innerHTML='<div class="msg bad">อ่านไม่ได้ — ต้องมีค่า K ครบ 20 ค่า</div>';return}jSetK(m,k)}
+ else if(a==='j-rcopy'){const kp=lastOf(m,'kplan');if(!kp)return;copyTxt(jReaderText(m,kp))}}
 
 function vK(){const m=needMeter();if(!m)return;const K=m.kcur;
  $('#main').innerHTML=`<h2>🔧 ${t('ปรับค่า K','Adjust K')}</h2>
@@ -724,6 +808,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(a==='save-test')saveTest();
  else if(a==='save-adj')saveAdj();
  else if(a==='k-parse')kParseAct();else if(a==='k-copy')kCopy();else if(a==='k-saveplan')kSavePlan();else if(a==='k-verify')kVerify();
+ else if(a.startsWith('j-'))jAct(a,v)
+ else if(a==='ks-rcopy'){const mm=curM(),k=ksGet(mm,v);if(k){const rd=mm.rd||{};copyTxt(KSV.readerText(k,{name:(k.kind==='individual'?'K เฉพาะตัว '+mm.mid+' '+KSV.dthai(k.date):undefined),dir:rd.dir,uart:rd.uart,calc:rd.calc,logMin:rd.log}))}}
  else if(a==='ks-pick'){KSEL[curM().uid]=v;render()}else if(a==='ks-use')ksUse(v)
  else if(a==='ks-copy'){const k=ksGet(curM(),v);if(k)copyTxt(KSV.text(k))}
  else if(a==='kh-view'){S.kh=S.kh===+v?null:+v;render()}
@@ -740,7 +826,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
 
 /* ============ lock ============ */
 function lockText(){$('#lk-t').textContent=t('เครื่องมือภายในของบริษัท (ทีม R&D / QC · Flo Sensor Lab) — ใส่รหัสเพื่อเข้าใช้งาน','Company-internal tool (R&D / QC) — enter the access code.');$('#lk-l').textContent=t('รหัสผ่าน','Access code');$('#lk-b').textContent=t('ปลดล็อก','Unlock')}
-function unlock(){$('#lock').style.display='none';$('#app').style.display='block';load();render()}
+function unlock(){$('#lock').style.display='none';$('#app').style.display='block';load();jobLoad();render();checkLast()}
 function tryPw(){const p=$('#pw').value.trim();if(sha256('fsl-meterlab:'+p)===BENCH_HASH){SS.set('fsl.benchOk','1');unlock()}else $('#lk-e').textContent=t('รหัสไม่ถูกต้อง','Incorrect code')}
 lockText();$('#lk-b').onclick=tryPw;$('#pw').onkeydown=e=>{if(e.key==='Enter')tryPw()};
 $('#lk-lang').onclick=()=>{S.lang=S.lang==='th'?'en':'th';LS.set('fsl.lang',S.lang);lockText()};
