@@ -113,6 +113,72 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 <div id="rep"></div>
 
 <script>
+/* ===== KSV · ทะเบียนชุด K (smcv.kset/1) — ใช้ร่วมกันระหว่างหน้าวิเคราะห์ · Test Bench · MeterLab (Reader) ===== */
+(function(){
+if(window.KSV)return;
+var KEY='smcv.ksets',MODN={MJ:'Multijet',SJ:'Single Jet'};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function fmt(v,d){return v==null||!isFinite(v)?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:d||0,maximumFractionDigits:d==null?0:d})}
+function list(){try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a.filter(function(k){return k&&k.schema==='smcv.kset/1'&&k.K&&k.K.length===20}):[]}catch(e){return[]}}
+function save(a){try{localStorage.setItem(KEY,JSON.stringify(a));return true}catch(e){return false}}
+function get(id){return list().filter(function(k){return k.id===id})[0]||null}
+function add(ks){var a=list().filter(function(k){return k.id!==ks.id});a.unshift(ks);return save(a)}
+function remove(id){return save(list().filter(function(k){return k.id!==id}))}
+function setActive(id){var a=list(),t=a.filter(function(k){return k.id===id})[0];if(!t)return false;a.forEach(function(k){if(k.key===t.key)k.active=(k.id===id)});return save(a)}
+function update(id,fn){var a=list();a.forEach(function(k){if(k.id===id)fn(k)});return save(a)}
+function name(k){return(MODN[k.model]||k.model)+' '+k.size+' mm'}
+function active(key){var a=list().filter(function(k){return k.key===key});return a.filter(function(k){return k.active})[0]||a[0]||null}
+function forSize(sz){return list().filter(function(k){return+k.size===+sz})}
+function dthai(iso){if(!iso)return'—';var d=new Date(iso);if(isNaN(d))return String(iso);return d.getDate()+'/'+(d.getMonth()+1)+'/'+(d.getFullYear())}
+function wilson(k,n){if(!n)return[0,0];var z=1.96,p=k/n,d=1+z*z/n,c=p+z*z/(2*n),r=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));return[Math.max(0,(c-r)/d),Math.min(1,(c+r)/d)]}
+function conf(n){return n>=30?['สูง','#059669']:n>=15?['ปานกลาง','#ca8a04']:n>=6?['ต่ำ — ตัวอย่างยังน้อย','#d97706']:['ต่ำมาก — ตัวอย่างน้อยเกินไป','#e11d48']}
+function pc(v){return v==null?'—':Math.round(v*100)+'%'}
+function text(k){return k.K.map(function(v,i){return'K'+(i+1)+' '+fmt(v)}).join('\n')}
+function summary(k){var p=k.prediction||{},s=k.sample||{};return'🔑 ชุด K '+name(k)+' · '+dthai(k.date)+(k.round?' · '+k.round:'')+'\n'
+ +'กลุ่มตัวอย่าง '+(s.n||'?')+' ตัว (ใช้วิเคราะห์ '+(s.nUsed||'?')+' ตัว'+(s.nOut?' · ตัดออก '+s.nOut+' ตัวผิดปกติ':'')+')\n'
+ +'โอกาสผ่านทุกน้ำ (ถ้าเซ็นเซอร์/บอดี้/ใบพัดปกติ): ก่อนปรับ '+pc(p.passBefore)+' → ใช้ K ชุดนี้ '+pc(p.passAfter)+(p.lo!=null?' (ช่วง 95% '+pc(p.lo)+'–'+pc(p.hi)+')':'')+'\n'
+ +(k.validated?'ผลทดสอบยืนยันจริง: ผ่าน '+k.validated.pass+'/'+k.validated.n+'\n':'')+text(k)}
+/* ---------- charts ---------- */
+function chart(k,cur,w,h){w=w||620;h=h||260;var a=k.K0&&k.K0.length===20?k.K0:null,b=k.K,c=cur&&cur.length===20?cur:null,all=[].concat(b,a||[],c||[]),lo=Math.min.apply(0,all)*.97,hi=Math.max.apply(0,all)*1.03,
+ X=function(i){return 50+i*(w-72)/19},Y=function(v){return h-34-(v-lo)/(hi-lo)*(h-66)};
+ var s='<svg viewBox="0 0 '+w+' '+h+'" width="100%" role="img" aria-label="กราฟ K1–K20" style="background:#fff;border:1px solid #dbe4f0;border-radius:12px;display:block">';
+ [0,.5,1].forEach(function(q){var v=lo+(hi-lo)*q;s+='<line x1="46" x2="'+(w-10)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#e3eaf6"/><text x="42" y="'+(Y(v)+4)+'" font-size="11" text-anchor="end" fill="#5a6b88">'+Math.round(v)+'</text>'});
+ [1,5,10,15,20].forEach(function(n){s+='<text x="'+X(n-1)+'" y="'+(h-14)+'" font-size="11" text-anchor="middle" fill="#5a6b88">K'+n+'</text>'});
+ s+='<text x="50" y="16" font-size="11" fill="#5a6b88">K1 = flow ต่ำ → K20 = flow สูง</text>';
+ function pl(x){return x.map(function(v,i){return X(i)+','+Y(v)}).join(' ')}
+ if(a)s+='<polyline points="'+pl(a)+'" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 4"/>';
+ if(c)s+='<polyline points="'+pl(c)+'" fill="none" stroke="#7c3aed" stroke-width="2"/>';
+ s+='<polyline points="'+pl(b)+'" fill="none" stroke="#0b5ec7" stroke-width="2.6"/>';
+ b.forEach(function(v,i){s+='<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.4" fill="#0b5ec7"/>'});
+ (k.anchors||[]).forEach(function(an){var i=an.k-1;s+='<circle cx="'+X(i)+'" cy="'+Y(b[i])+'" r="7" fill="none" stroke="#e11d48" stroke-width="2"/><text x="'+X(i)+'" y="'+(Y(b[i])-12)+'" font-size="10" font-weight="700" text-anchor="middle" fill="#e11d48">'+esc(an.f)+'</text>'});
+ var lg=[['#0b5ec7','ชุดใหม่ (วิเคราะห์)']];if(a)lg.unshift(['#94a3b8','ชุดที่ใช้ทดสอบ']);if(c)lg.push(['#7c3aed','K ปัจจุบันของมิเตอร์']);
+ lg.forEach(function(l,i){s+='<rect x="'+(w-190)+'" y="'+(8+i*15)+'" width="10" height="4" fill="'+l[0]+'"/><text x="'+(w-176)+'" y="'+(13+i*15)+'" font-size="10" fill="#334155">'+l[1]+'</text>'});
+ return s+'<text x="'+(w-12)+'" y="'+(h-2)+'" font-size="9" text-anchor="end" fill="#e11d48">○ แดง = จุดยึดที่ใช้คำนวณจาก RPM จริง (flow)</text></svg>'}
+function flowBars(k){var f=(k.prediction&&k.prediction.perFlow)||[];if(!f.length)return'';
+ return'<div class="ksv-fb">'+f.map(function(x){var p=x.pass==null?0:x.pass,col=p>=.9?'#059669':p>=.7?'#ca8a04':'#e11d48';return'<div class="ksv-fr"><span class="l">'+fmt(x.f)+' <small>L/h ±'+x.l+'%</small></span><span class="b"><i style="width:'+Math.round(p*100)+'%;background:'+col+'"></i></span><span class="v">'+Math.round(p*100)+'%</span><small class="m">เฉลี่ย '+(x.mean>0?'+':'')+fmt(x.mean,2)+'% · SD '+fmt(x.sd,2)+'</small></div>'}).join('')+'</div>'}
+function gauge(k){var p=k.prediction||{},s=k.sample||{},cf=conf(s.nUsed||0),v=k.validated;
+ return'<div class="ksv-g"><div class="ksv-big"><b style="color:'+(p.passAfter>=.9?'#059669':p.passAfter>=.7?'#ca8a04':'#e11d48')+'">'+pc(p.passAfter)+'</b><span>โอกาสผ่านทุกน้ำ<br>เมื่อใช้ K ชุดนี้</span></div>'
+ +'<div class="ksv-gd"><p>เดิม (K ชุดที่ทดสอบ): <b>'+pc(p.passBefore)+'</b> → ชุดใหม่ <b>'+pc(p.passAfter)+'</b>'+(p.lo!=null?' · ช่วงเชื่อมั่น 95%: '+pc(p.lo)+' – '+pc(p.hi):'')+'</p>'
+ +'<p>จากตัวอย่าง <b>'+(s.nUsed||0)+'</b> ตัวที่ใช้วิเคราะห์ (ทดสอบทั้งหมด '+(s.n||0)+' ตัว'+(s.nOut?' · ตัดออก '+s.nOut+' ตัวที่ผิดปกติ — ควรตรวจฮาร์ดแวร์':'')+')</p>'
+ +'<p>ความน่าเชื่อถือของตัวอย่าง: <b style="color:'+cf[1]+'">'+cf[0]+'</b></p>'
+ +'<p class="ksv-as">⚠ เป็นค่าคาดการณ์ <b>โดยสมมติว่าเซ็นเซอร์ · บอดี้ · ใบพัด ไม่มีปัญหา</b> — ต้องโหลด K แล้วทดสอบยืนยัน'+(v?'':' (ยังไม่มีผลยืนยัน)')+'</p>'
+ +(v?'<p class="ksv-v">✅ ผลทดสอบยืนยันจริง ('+dthai(v.date)+'): ผ่าน <b>'+v.pass+'/'+v.n+'</b> = '+pc(v.pass/v.n)+' · คาดไว้ '+pc(p.passAfter)+(Math.abs(v.pass/v.n-p.passAfter)<=.1?' <span style="color:#059669">(ใกล้เคียง)</span>':' <span style="color:#e11d48">(ต่างจากที่คาด)</span>')+(v.note?' · '+esc(v.note):'')+'</p>':'')+'</div></div>'}
+function table(k,cur){var K=k.K,K0=k.K0&&k.K0.length===20?k.K0:null,c=cur&&cur.length===20?cur:null,an={};(k.anchors||[]).forEach(function(a){an[a.k]=a.f});
+ function r(i){var d=(K0?(K[i]/K0[i]-1)*100:null),dc=c?(K[i]/c[i]-1)*100:null,st=i?(K[i]/K[i-1]-1)*100:null;
+  return'<tr class="'+(an[i+1]?'an':'')+'"><td><b>K'+(i+1)+'</b>'+(an[i+1]?' <small title="จุดยึดจาก RPM จริง">📍'+esc(an[i+1])+'</small>':'')+'</td>'+(K0?'<td class="n">'+fmt(K0[i])+'</td>':'')+(c?'<td class="n">'+fmt(c[i])+'</td>':'')+'<td class="n"><b>'+fmt(K[i])+'</b></td><td class="n" style="color:'+(Math.abs(c?dc:d||0)>3?'#d97706':'#64748b')+'">'+(c?(dc>0?'+':'')+fmt(dc,2):(d==null?'':(d>0?'+':'')+fmt(d,2)))+'%</td><td class="n" style="color:'+(st!=null&&Math.abs(st)>12?'#e11d48':'#94a3b8')+'">'+(st==null?'':(st>0?'+':'')+fmt(st,1)+'%')+'</td></tr>'}
+ var head='<tr><th>K</th>'+(K0?'<th>ชุดทดสอบ</th>':'')+(c?'<th>K ปัจจุบัน</th>':'')+'<th>ชุดใหม่</th><th>'+(c?'เปลี่ยนจากปัจจุบัน':'เปลี่ยน %')+'</th><th>ก้าวถัดไป</th></tr>';
+ return'<div class="ksv-tw"><table class="ksv-t">'+head+K.map(function(_,i){return r(i)}).join('')+'</table></div>'}
+var CSS='.ksv-g,.ksv-g p,.ksv-tw,.ksv-t,.ksv-t td{color:#0f172a}.ksv-fr{color:inherit}.ksv-g{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:#f8fafc;border:1px solid #dbe4f0;border-radius:16px;padding:14px}.ksv-big{text-align:center;min-width:130px}.ksv-big b{display:block;font-size:2.8rem;line-height:1}.ksv-big span{font-size:.78rem;color:#475569}.ksv-gd{flex:1 1 260px}.ksv-gd p{margin:3px 0;font-size:.88rem;color:#0f172a}.ksv-as{color:#92400e!important;background:#fffbeb;border-radius:8px;padding:5px 8px}.ksv-v{color:#065f46!important}.ksv-tw{overflow:auto;max-height:430px;border:1px solid #dbe4f0;border-radius:12px;background:#fff}.ksv-t{width:100%;border-collapse:collapse;font-size:.85rem}.ksv-t th{position:sticky;top:0;background:#e2e8f0;padding:6px 8px;text-align:right;font-size:.76rem}.ksv-t th:first-child,.ksv-t td:first-child{text-align:left}.ksv-t td{padding:4px 8px;border-top:1px solid #eef2f7}.ksv-t td.n{text-align:right;font-variant-numeric:tabular-nums}.ksv-t tr.an{background:#fff1f2}.ksv-fb{display:grid;gap:5px}.ksv-fr{display:grid;grid-template-columns:130px 1fr 42px;gap:4px 8px;align-items:center;font-size:.82rem}.ksv-fr .b{height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden}.ksv-fr .b i{display:block;height:100%}.ksv-fr .v{font-weight:800;text-align:right}.ksv-fr .m{grid-column:2/4;color:#64748b;font-size:.72rem;margin-top:-3px}';
+function css(){if(document.getElementById('ksv-css'))return;var s=document.createElement('style');s.id='ksv-css';s.textContent=CSS;document.head.appendChild(s)}
+function copy(t){try{navigator.clipboard.writeText(t)}catch(e){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(_){}a.remove()}}
+function download(n,t,m){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m||'text/plain'}));a.download=n;a.click()}
+function imp(obj){if(!obj||obj.schema!=='smcv.kset/1'||!obj.K||obj.K.length!==20)throw new Error('ไม่ใช่ไฟล์ชุด K ของ SMCV4');if(!obj.id)obj.id='KS-'+Date.now();add(obj);return obj}
+window.KSV={list:list,get:get,add:add,remove:remove,setActive:setActive,update:update,active:active,forSize:forSize,name:name,dthai:dthai,wilson:wilson,conf:conf,pc:pc,text:text,summary:summary,chart:chart,flowBars:flowBars,gauge:gauge,table:table,css:css,CSS:CSS,copy:copy,download:download,imp:imp,esc:esc,fmt:fmt};
+try{css()}catch(e){}
+})();
+
+</script>
+<script>
 'use strict';
 /* ============ helpers ============ */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -240,7 +306,7 @@ function opbar(m){const el=$('#opbar');const nx=nextStep(m);
  const i=$('#op-i');i.oninput=()=>{ST.op=i.value;i.classList.toggle('need',!i.value.trim())};
  i.onchange=()=>{ST.op=i.value.trim();if(ST.op){ST.ops=[ST.op].concat((ST.ops||[]).filter(n=>n!==ST.op)).slice(0,10)}saveSt();i.classList.toggle('need',!ST.op);toast(ST.op?t('ผู้ปฏิบัติงาน: ','Operator: ')+ST.op:t('ยังไม่ได้ใส่ชื่อ','Name is empty'))}}
 function needOp(){if(String(ST.op||'').trim())return true;const i=$('#op-i');toast(t('ใส่ชื่อผู้ปฏิบัติงานก่อนบันทึก (ช่องด้านบน)','Enter the operator name above before saving'));if(i){i.focus();i.scrollIntoView({block:'center'})}return false}
-const OPACT=['save-reg','save-test','save-adj','k-saveplan','k-verify','k-parse','save-bv','save-life','do-imp','kh-rollback'];
+const OPACT=['save-reg','save-test','save-adj','k-saveplan','k-verify','k-parse','save-bv','save-life','do-imp','kh-rollback','ks-use'];
 function render(){shell();({reg:vReg,test:vTest,adj:vAdj,k:vK,batt:vBatt,qa:vQa})[S.tab]();window.scrollTo(0,0)}
 function needMeter(){const m=curM();if(m)return m;$('#main').innerHTML=`<div class="card"><h2>${t('ยังไม่ได้เลือกมิเตอร์','No meter selected')}</h2><p class="sub">${t('ลงทะเบียน/อ่าน UID ที่แท็บ ① ก่อน หรือเลือกจากประวัติ','Register / read a UID in tab ① first, or pick from history.')}</p><button class="btn pri" data-act="tab" data-v="reg">${t('ไปแท็บ ①','Go to ①')}</button> <button class="btn" data-act="tab" data-v="qa">${t('เลือกจากประวัติ','Pick from history')}</button></div>`;return null}
 
@@ -283,6 +349,7 @@ function vReg(){
   <div id="r-info"></div>
   <div class="row" style="margin-top:10px"><button class="btn pri" data-act="save-reg">💾 ${t('บันทึก / อัปเดต','Save / update')}</button>${curM()?`<button class="btn" data-act="new">${t('ล้างฟอร์ม (มิเตอร์ใหม่)','Clear (new meter)')}</button>`:''}</div>
  </div>
+ ${curM()?ksCard(curM()):''}
  <div class="msg info">${t('ช่วงแรงดันแบตที่ผ่านตอนติดตั้ง','Accepted install voltage')}: <b>${vmin}–${vmax} V</b><small>${t('ตั้งค่าได้ที่แท็บ ⑥ → ตั้งค่า (ค่าเริ่มต้น FDK 3.07–3.20 V)','Configurable in ⑥ → Settings (FDK default 3.07–3.20 V)')}</small></div>`;
  const u=$('#r-uid');u.onblur=()=>{u.value=uidNorm(u.value);regInfo()};u.oninput=regInfo;regInfo();const mi=$('#r-mid');mi.oninput=()=>{$('#r-mid-d').textContent=midDecode(mi.value)};mi.oninput();
  $('#f-imp').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>doParse(String(r.result));r.readAsText(f)};
@@ -415,10 +482,39 @@ function kChart(a,b,w=560,h=230){const all=[...a,...(b||[])],lo=Math.min(...all)
  if(b){s+=`<polyline points="${pl(b)}" fill="none" stroke="#1e8bff" stroke-width="2.4" stroke-dasharray="5 4"/>`;b.forEach((v,i)=>s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="3.6" fill="#fff" stroke="#1e8bff" stroke-width="2"/>`);s+=`<text x="${w-14}" y="16" font-size="11" text-anchor="end" fill="#0b5ec7">${t('ฟ้า = ชุด K ใหม่','blue = new K set')}</text>`}
  return s+'</svg>'}
 let KO={s:100,q1:5,q2:11,scope:'all',from:1,to:20,done:{}};
+/* ===== ชุด K จากการทดสอบจริง (ทะเบียนชุด K) ===== */
+let KSEL={};
+function ksJob(m){try{const j=JSON.parse(localStorage.getItem('smcv.kjob')||'null');if(!j||!j.meters||!m.mid)return null;const z=j.meters.find(x=>String(x.id)===String(m.mid));return z&&z.K&&z.K.length===KN?{j,z}:null}catch(e){return null}}
+function ksOpts(m){const L=window.KSV?KSV.list():[],sz=+m.size||0,same=L.filter(k=>sz&&+k.size===sz),rest=L.filter(k=>!same.includes(k));return same.sort((a,b)=>(b.active?1:0)-(a.active?1:0)).concat(rest)}
+function ksCard(m){if(!window.KSV||!m)return'';const opts=ksOpts(m),ij=ksJob(m),sz=+m.size||0;
+ const sel=KSEL[m.uid]||(ij?'IND':(opts[0]&&opts[0].id)||null);
+ let h=`<div class="card" id="ks-card"><h3>🔑 ${t('ชุด K จากการทดสอบจริง (ทะเบียนชุด K)','K sets from real tests (K-set registry)')}</h3>
+ <p class="hint">${t('ดึงค่าคงที่ที่วิเคราะห์จากกลุ่มตัวอย่างในหน้าปฏิบัติงาน · ทดสอบจริง มาทำแผน K ให้มิเตอร์ตัวนี้ — ดูวันที่ ขนาดตัวอย่าง โอกาสผ่าน กราฟ และ K1–K20 ก่อนใช้','Pull constants analysed from real test samples into a K plan for this meter — see date, sample size, pass chance, chart and K1–K20 first.')}</p>`;
+ if(!opts.length&&!ij){return h+`<div class="msg warn">${t('ยังไม่มีชุด K ในเครื่องนี้ — ไปที่แดชบอร์ด → แท็บ ปฏิบัติงาน · ทดสอบจริง → ปุ่ม 📌 ประกาศเป็นชุด K หรือนำเข้าไฟล์ .json','No K set on this device yet — publish one from the dashboard (Work tab → 📌) or import a .json file.')}</div><label class="btn sm" style="cursor:pointer">📂 ${t('นำเข้าชุด K (.json)','Import K set (.json)')}<input type="file" accept=".json" id="ks-f" hidden></label></div>`}
+ h+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin:6px 0">`+(ij?`<button class="btn sm ${sel==='IND'?'pri':''}" data-act="ks-pick" data-v="IND">🎯 ${t('K เฉพาะตัว','Individual K')} ${esc(m.mid)}</button>`:'')+opts.map(k=>`<button class="btn sm ${sel===k.id?'pri':''}" data-act="ks-pick" data-v="${esc(k.id)}">${k.active?'⭐ ':''}${esc(KSV.name(k))} · ${KSV.dthai(k.date)} · ${KSV.pc((k.prediction||{}).passAfter)}</button>`).join('')+`</div>`;
+ let ks=null,ind=false;if(sel==='IND'&&ij){ind=true;ks={schema:'smcv.kset/1',id:'IND-'+m.mid,key:'MJ'+ij.j.size,model:ij.j.model||'MJ',size:ij.j.size,date:ij.j.created,round:ij.j.round,K0:ij.j.K0,K:ij.z.K,anchors:[],kind:'individual',sample:{n:ij.j.meters.length,nUsed:1},prediction:{}}}else ks=opts.find(k=>k.id===sel)||opts[0];
+ if(!ks)return h+'</div>';
+ const warn=sz&&+ks.size!==sz?`<div class="msg bad">⚠ ${t('ชุดนี้สำหรับ '+ks.size+' mm แต่มิเตอร์ตัวนี้ขนาด '+sz+' mm — ตรวจให้แน่ใจก่อนใช้','This set is for '+ks.size+' mm but the meter is '+sz+' mm — check before use')}</div>`:(!sz?`<div class="msg warn">${t('มิเตอร์ตัวนี้ยังไม่ระบุขนาด (ช่อง "ขนาด (mm)" ในแท็บ ①) — ตรวจว่าชุดนี้ตรงรุ่น','Meter size not set (tab ①) — check the set matches')}</div>`:'');
+ h+=warn+(ind?`<div class="msg info"><b>🎯 ${t('K เฉพาะตัว','Individual K')} ${esc(m.mid)}</b> · ${t('คำนวณจากผลทดสอบของมิเตอร์ตัวนี้เอง (ใบงาน '+KSV.dthai(ks.date)+' · '+esc(ks.round||'')+')','computed from this meter\'s own test (job '+KSV.dthai(ks.date)+')')}<small>${t('คาดว่าผ่านทุกน้ำถ้าเซ็นเซอร์/บอดี้/ใบพัดปกติ — ต้องเขียนแล้วทดสอบยืนยัน','Expected to pass all flows if sensor/body/impeller are fine — write, then retest.')}</small></div>`:KSV.gauge(ks));
+ h+=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px"><div>${KSV.chart(ks,m.kcur||null,560,240)}</div><div>${KSV.table(ks,m.kcur||null)}</div></div>`;
+ if(!ind)h+=`<h4 style="margin:10px 0 4px;font-size:.92rem">🎯 ${t('โอกาสผ่านแยกตามอัตราไหล','Pass chance by flow')}</h4>${KSV.flowBars(ks)}`;
+ h+=`<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn pri" data-act="ks-use" data-v="${esc(sel||ks.id)}">✅ ${t('ใช้ชุดนี้ → ทำแผน K','Use this set → make K plan')}</button><button class="btn" data-act="ks-copy" data-v="${esc(sel||ks.id)}">📋 ${t('คัดลอก K1–K20','Copy K1–K20')}</button><label class="btn sm" style="cursor:pointer">📂 ${t('นำเข้าชุด K','Import K set')}<input type="file" accept=".json" id="ks-f" hidden></label></div>
+ <p class="hint">${m.kcur?t('ระบบเทียบกับ K ปัจจุบันของมิเตอร์ (เส้นม่วง) แล้วสร้างแผน K → เขียนใน Reader (Service) → ตรวจหลังเขียนในหน้านี้','Compared with the meter\'s current K (purple); creates a K plan → write in Reader (Service) → verify here.'):t('⚠ ยังไม่ได้อ่าน K ปัจจุบันจาก Reader — ถ้ากด "ใช้ชุดนี้" ระบบจะใช้ K ชุดที่ใช้ทดสอบเป็นค่าเดิม (ควรอ่านจาก Reader ก่อน)','⚠ Current K not read from Reader yet — the tested K set will be used as the base (read from Reader first if possible).')}</p></div>`;return h}
+function ksGet(m,v){if(v==='IND'||String(v).startsWith('IND-')){const ij=ksJob(m);return ij?{schema:'smcv.kset/1',id:'IND-'+m.mid,kind:'individual',key:'MJ'+ij.j.size,size:ij.j.size,date:ij.j.created,K0:ij.j.K0,K:ij.z.K,sample:{n:ij.j.meters.length,nUsed:1},prediction:{}}:null}return KSV.get(v)}
+function ksUse(v){const m=curM();if(!m)return;const ks=ksGet(m,v);if(!ks)return;const base=(m.kcur||ks.K0||[]).slice();if(base.length!==KN){toast(t('ไม่มี K เดิม — อ่านจาก Reader ก่อน','No base K — read from Reader first'));return}
+ const nw=ks.K.slice(),chg=nw.map((x,i)=>(x/base[i]-1)*100),changed=nw.map((x,i)=>x!==base[i]?i+1:-1).filter(i=>i>0);
+ if(!changed.length){toast(t('K ชุดนี้เท่ากับ K ปัจจุบันอยู่แล้ว','This set equals the current K'));return}
+ const maxChg=Math.max(...chg.map(Math.abs)),st=kSteps(nw),jump=st.some(x=>isFinite(x)&&Math.abs(x)>KJUMP);
+ if(maxChg>ST.maxadj&&!confirm(t('K เปลี่ยนมากสุด '+fx(maxChg,1)+'% เกินเพดาน '+ST.maxadj+'% — ใช้ต่อหรือไม่?','Max change '+fx(maxChg,1)+'% exceeds limit '+ST.maxadj+'% — continue?')))return;
+ if(jump&&!confirm(t('มีจุดกระโดดเกิน '+KJUMP+'% ระหว่าง K ที่ติดกัน — ใช้ต่อหรือไม่?','Jump over '+KJUMP+'% between adjacent K — continue?')))return;
+ const p=ks.prediction||{};addEv(m,'kplan',{base,new:nw,scope:[1,KN],changed,dir:m.kdir||'div',strength:100,zones:[KO.q1,KO.q2],pred:[],maxChg:+maxChg.toFixed(3),approved:true,kset:{id:ks.id,kind:ks.kind||'common',date:ks.date,n:(ks.sample||{}).nUsed,pass:p.passAfter==null?null:+p.passAfter.toFixed(3)}});
+ save();toast(t('สร้างแผน K จากชุด '+ks.id+' แล้ว — เขียนใน Reader แล้วตรวจหลังเขียน','K plan created from '+ks.id+' — write it in Reader, then verify'));S.tab='k';render()}
+
 function vK(){const m=needMeter();if(!m)return;const K=m.kcur;
  $('#main').innerHTML=`<h2>🔧 ${t('ปรับค่า K','Adjust K')}</h2>
  <p class="sub">${t('ทำงานคู่กับ SMCV4 Reader: คัดลอก K จาก Reader → วางที่นี่ → คำนวณ → คัดลอกชุดใหม่ไปเขียนใน Reader (โหมด Service) → อ่านซ้ำแล้ววางตรวจ','Works with SMCV4 Reader: copy K from Reader → paste here → compute → copy the new set back into Reader (Service mode) → re-read and paste to verify.')}</p>
  <div class="steps"><span class="${K?'':'on'}">1 ${t('อ่าน K เดิม','Read old K')}</span><span>2 ${t('ทดสอบ (แท็บ ②)','Test (tab ②)')}</span><span>3 ${t('เลือกช่วงที่จะปรับ','Pick range')}</span><span>4 ${t('เขียนใน Reader','Write in Reader')}</span><span>5 ${t('อ่านกลับ ตรวจ','Read back & verify')}</span></div>
+ ${ksCard(m)}
  <div class="card"><h3>1) ${t('K ปัจจุบันของมิเตอร์ตัวนี้','Current K of this meter')}</h3>
   <p class="hint">${t('ใน Reader กด "คัดลอกค่า K" หรือ "สำรอง JSON" แล้วมาวางที่ช่องนี้ (รองรับข้อความ "K1 7,221 …" / JSON / ตัวเลข 20 ค่า)','In Reader press "Copy K values" or "Backup JSON", paste below (accepts "K1 7,221 …" text / JSON / 20 numbers).')}</p>
   <textarea id="k-paste" placeholder="K1 7,221&#10;K2 6,882&#10;…&#10;K20 5,648"></textarea>
@@ -628,6 +724,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(a==='save-test')saveTest();
  else if(a==='save-adj')saveAdj();
  else if(a==='k-parse')kParseAct();else if(a==='k-copy')kCopy();else if(a==='k-saveplan')kSavePlan();else if(a==='k-verify')kVerify();
+ else if(a==='ks-pick'){KSEL[curM().uid]=v;render()}else if(a==='ks-use')ksUse(v)
+ else if(a==='ks-copy'){const k=ksGet(curM(),v);if(k)copyTxt(KSV.text(k))}
  else if(a==='kh-view'){S.kh=S.kh===+v?null:+v;render()}
  else if(a==='kh-copy')khCopy(v);
  else if(a==='kh-rollback')khRollback(v);
@@ -651,5 +749,6 @@ if(FRAMED){const h=document.querySelector('header .sp');if(h)h.insertAdjacentHTM
 else if(SS.get('fsl.benchOk')==='1')unlock();
 if('serviceWorker' in navigator){/* no SW: this tool always loads fresh */}
 </script>
+<script>document.addEventListener('change',ev=>{const t0=ev.target;if(!t0||t0.id!=='ks-f'||!t0.files[0])return;const r=new FileReader();r.onload=()=>{try{const k=KSV.imp(JSON.parse(r.result));const m=curM();if(m)KSEL[m.uid]=k.id;toast('📥 '+KSV.name(k));render()}catch(e){toast('⚠ '+e.message)}};r.readAsText(t0.files[0])});</script>
 </body>
 </html>
