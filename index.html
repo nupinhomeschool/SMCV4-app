@@ -2999,4 +2999,75 @@ window.smcvRbParse=parse;setInterval(function(){scan(window,0)},800);
 })();
 
 </script>
+<script id="mq-js">
+/* ===== MQ · 📡 MQTT — ส่งผลอ่านมิเตอร์/ผลทดสอบขึ้น broker · ดูสถานะ · โหมดจำลอง ===== */
+(function(){
+if(window.MQ)return;
+var LS='smcv.mqlog',SIM_LS='smcv.mqsim',sel=-1,simOn=false,simTimer=null,sim=null,simSz=15,simN=0;
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function ld(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return[]}}
+function sv(a){try{localStorage.setItem(LS,JSON.stringify(a.slice(0,150)))}catch(e){}}
+function br(){try{return window.NfcBridge&&typeof window.NfcBridge.mqttConfig!=='undefined'?window.NfcBridge:null}catch(e){return null}}
+function cfg(){var b=br();if(!b)return null;try{return JSON.parse(b.mqttConfig())}catch(e){return null}}
+function tm(t){var d=new Date(t);return isNaN(d)?String(t||''):('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)}
+function rnd(a,b){return a+Math.random()*(b-a)}
+/* ---- รับเหตุการณ์จากแอป Reader ---- */
+window.smcvMqttEvent=function(ev){if(!ev)return;var a=ld();a.unshift(ev);sv(a);sel=0;try{if(ui.tab==='mqtt')render()}catch(e){}try{toast(ev.ok?'📡 ส่ง MQTT สำเร็จ · '+ev.topic:'✗ MQTT: '+ev.error)}catch(e){}};
+/* ---- ข้อมูลจำลอง ---- */
+function mkSim(){simN++;var id='SIM'+String(Date.now()%100000).padStart(5,'0')+simN,K=[],base={15:1000000,20:1750000,25:2600000}[simSz]||1000000;
+ for(var i=0;i<20;i++)K.push(Math.round(base*(1+i*0.012+rnd(-.01,.01))));
+ var vol=rnd(10,900000).toFixed(5),bat=+rnd(2.85,3.65).toFixed(2),now=new Date(),p2=function(n){return('0'+n).slice(-2)};
+ return{schema:'smcv4.reading/1',source:'simulator',app:'web',ts:now.toISOString(),meterId:id,uid:'E0025368'+Math.random().toString(16).slice(2,10).toUpperCase(),sizeMm:simSz,volume_m3:vol,reverse_m3:rnd(0,50).toFixed(5)+' m³',flow_lph:Math.round(rnd(0,2600)),battery_v:bat,firmware:'v1.8.1',meterClock:p2(now.getHours())+':'+p2(now.getMinutes())+' '+p2(now.getDate())+'/'+p2(now.getMonth()+1)+'/'+now.getFullYear(),lastLog:{time:p2(now.getHours())+':'+p2(now.getMinutes()),date:p2(now.getDate())+'/'+p2(now.getMonth()+1)+'/'+now.getFullYear()},event:0,k:K,dir:1,uart:0,calc:1,logMin:15,simulated:true}}
+function mkTest(r){var f=[25,40,250,2500],lim=[5,2,2,2],res=f.map(function(q,i){var e=+rnd(-lim[i]*1.4,lim[i]*1.4).toFixed(2);return{flow_lph:q,error_pct:e,limit_pct:lim[i],pass:Math.abs(e)<=lim[i]}});
+ return{schema:'smcv4.test/1',source:'simulator',ts:new Date().toISOString(),meterId:r.meterId,uid:r.uid,sizeMm:r.sizeMm,points:res,pass:res.every(function(x){return x.pass}),k:r.k,simulated:true}}
+function pub(kind,id,obj,isSim){var b=br(),a;
+ if(b){try{var r=String(b.mqttPublish(kind,id,JSON.stringify(obj),!!isSim));if(r!=='OK')toast('✗ '+r)}catch(e){toast('✗ '+e.message)}return}
+ /* เปิดในเบราว์เซอร์ — ไม่มีสายตรงไป broker: บันทึกจำลองในเครื่องเท่านั้น */
+ var ev={ts:new Date().toISOString(),topic:'smcv4/'+(isSim?'sim/':'')+id+'/'+kind,ok:false,error:'จำลองในหน้าเว็บ — ยังไม่ได้ส่งจริง (ต้องส่งผ่านแอป Reader)',kind:kind,id:id,sim:!!isSim,local:true,payload:obj};
+ a=ld();a.unshift(ev);sv(a);sel=0;render()}
+function simSend(withTest){if(!sim)sim=mkSim();var s=sim;pub('reading',s.meterId,s,true);if(withTest)pub('test',s.meterId,mkTest(s),true)}
+function simToggle(){simOn=!simOn;if(simTimer){clearInterval(simTimer);simTimer=null}if(simOn){sim=mkSim();simSend(true);simTimer=setInterval(function(){sim=mkSim();simSend(true)},6000)}render()}
+function sendBatch(){var j=null;try{j=WG.jobOf()}catch(e){}if(!j)return toast('ยังไม่มีผลทดสอบ Batch ให้ส่ง (ทำที่แท็บผลทดสอบก่อน)');
+ var out={schema:'smcv4.batch/1',ts:new Date().toISOString(),model:j.model,sizeMm:j.size,round:j.round,q3:j.q3,groups:j.groups,meters:j.meters.map(function(m){return{meterId:m.id,group:m.g,reason:m.why,worst:m.worst,k:m.K,errors_pct:m.e}})};
+ pub('test','batch_'+String(j.round||'x').replace(/\W+/g,'_'),out,false);toast('📤 ส่งผลทดสอบ '+out.meters.length+' ตัว')}
+/* ---- หน้าจอ ---- */
+function tile(l,v,s,c){return'<div class="mx-t" style="--c:'+(c||'#0ea5e9')+'"><small>'+l+'</small><b>'+v+'</b>'+(s?'<em>'+s+'</em>':'')+'</div>'}
+function bat(v){if(v==null||v<0)return tile('แบตเตอรี่','—');var p=Math.max(0,Math.min(100,(v-2.7)/(3.6-2.7)*100)),c=v<2.9?'#dc2626':v<3.1?'#d97706':'#16a34a';return'<div class="mx-t" style="--c:'+c+'"><small>🔋 แบตเตอรี่</small><b>'+(+v).toFixed(2)+' V</b><div class="mx-bar"><i style="width:'+p+'%;background:'+c+'"></i></div></div>'}
+function latest(a){return a.filter(function(e){return e.kind==='reading'&&e.payload&&e.payload.meterId})[0]}
+function pretty(o){return esc(JSON.stringify(o,null,1))}
+function vMq(){var a=ld(),c=cfg(),inApp=!!br(),L=latest(a),p=L&&L.payload,s=sel>=0?a[sel]:null,ok=a.filter(function(e){return e.ok}).length,bad=a.filter(function(e){return!e.ok}).length;
+ var h='<div class="mx"><div class="mx-hero"><div><h2>📡 ส่งข้อมูลขึ้น MQTT</h2><p>อ่านมิเตอร์ด้วย SMCV4 Reader → ส่งขึ้น broker อัตโนมัติ → ดูผลที่หน้านี้</p></div><span class="mx-chip '+(inApp?'mxon':'')+'">'+(inApp?'📲 เปิดในแอป Reader':'🌐 เปิดในเบราว์เซอร์ (ดู/จำลองเท่านั้น)')+'</span></div>';
+ h+='<div class="mx-flow"><span><b>1</b> แตะมือถือที่มิเตอร์</span><i>→</i><span><b>2</b> แอปอ่าน NFC</span><i>→</i><span><b>3</b> ส่งขึ้น broker</span><i>→</i><span><b>4</b> แสดงผลที่นี่</span></div>';
+ h+='<div class="mx-g2"><div class="mx-card"><h3>🔌 การเชื่อมต่อ</h3>'+(c?'<div class="mx-kv"><span>Broker</span><b>'+esc(c.host)+':'+c.port+'</b><span>ผู้ใช้</span><b>'+esc(c.user)+'</b><span>รหัสผ่าน</span><b>'+(c.hasPass?'✅ ตั้งแล้ว':'⚠ ยังไม่ได้ตั้ง')+'</b><span>หัวข้อ</span><b class="mono">'+esc(c.topic)+'/&lt;MeterID&gt;/reading</b><span>ส่งอัตโนมัติ</span><b>'+(c.auto?'✅ เปิด':'ปิด (กดปุ่มส่งเอง)')+'</b></div><p class="mx-h">ตั้งค่า: แอป Reader → ปุ่ม “⚙ ตั้งค่า MQTT” (ต้องใส่รหัสช่าง) · รหัสผ่านเก็บในมือถือเท่านั้น</p>':'<div class="mx-kv"><span>Broker</span><b>mqtt-broker.dragodssplus.com:1883</b><span>ผู้ใช้</span><b>drago</b></div><p class="mx-h">เปิดหน้านี้จากแอป Reader เพื่อส่งจริง · เบราว์เซอร์เชื่อมพอร์ต 1883 โดยตรงไม่ได้ (ต้องผ่านแอป)</p>')+'</div>'
+ +'<div class="mx-card"><h3>⚡ สั่งงาน</h3><div class="mx-bt"><button class="pri" data-mq="last"'+(inApp?'':' disabled')+'>📡 ส่งค่าที่อ่านล่าสุด</button><button data-mq="batch">📤 ส่งผลทดสอบ Batch ปัจจุบัน</button><button data-mq="sim">'+(simOn?'⏹ หยุดโหมดจำลอง':'🧪 เริ่มโหมดจำลอง')+'</button></div><div class="mx-st"><b class="g">'+ok+'</b> สำเร็จ · <b class="r">'+bad+'</b> ไม่สำเร็จ'+(a.length?' <button data-mq="clr" class="lnk">ล้างประวัติ</button>':'')+'</div></div></div>';
+ if(p){h+='<div class="mx-card"><h3>📟 ค่าที่ส่งล่าสุด <small>'+tm(L.ts)+(L.sim?' · จำลอง':'')+'</small></h3><div class="mx-tiles">'+tile('Meter ID',esc(p.meterId),p.sizeMm+' mm')+tile('UID',esc(p.uid))+tile('ปริมาตรสะสม',esc(p.volume_m3)+' m³')+tile('อัตราไหล',(p.flow_lph==null?'—':p.flow_lph)+' L/h')+bat(p.battery_v)+tile('เฟิร์มแวร์',esc(p.firmware||'—'))+'</div>'+(p.k?'<div class="mx-k">'+p.k.map(function(v,i){return'<span><i>K'+(i+1)+'</i>'+v+'</span>'}).join('')+'</div>':'')+'</div>'}
+ if(simOn||sim){h+='<div class="mx-card mx-sim"><h3>🧪 โหมดจำลอง <small>ข้อมูลสมมติ · ส่งที่หัวข้อ …/sim/… แยกจากของจริง</small></h3><div class="mx-bt"><label>ขนาด <select data-mq="sz">'+[15,20,25].map(function(z){return'<option'+(z===simSz?' selected':'')+'>'+z+'</option>'}).join('')+'</select> mm</label><button data-mq="gen">🎲 สร้างข้อมูลใหม่</button><button class="pri" data-mq="ssend">📤 ส่งจำลอง 1 ครั้ง</button></div>'+(simOn?'<p class="mx-h">▶ กำลังส่งต่อเนื่องทุก 6 วินาที — กด “หยุดโหมดจำลอง” เพื่อหยุด</p>':'')+(sim?'<pre class="mx-pre">'+pretty(sim)+'</pre>':'')+'</div>'}
+ h+='<div class="mx-card"><h3>🧾 ประวัติการส่ง <small>'+a.length+' รายการ</small></h3>'+(a.length?'<div class="mx-l">'+a.slice(0,40).map(function(e,i){return'<button class="mx-r'+(i===sel?' on':'')+'" data-mq="row" data-v="'+i+'"><span class="'+(e.ok?'g':'r')+'">'+(e.ok?'✓':'✗')+'</span><b>'+tm(e.ts)+'</b><span class="mono">'+esc(e.topic)+'</span>'+(e.sim?'<em>จำลอง</em>':'')+(e.ok?'':'<small>'+esc(e.error)+'</small>')+'</button>'}).join('')+'</div>':'<p class="mx-h">ยังไม่มีการส่ง — แตะมิเตอร์ด้วยแอป Reader (เปิด “ส่งอัตโนมัติ” หรือกดปุ่มส่ง) หรือลองโหมดจำลอง</p>')
+ +(s?'<div class="mx-d"><div class="mx-bt"><b class="mono">'+esc(s.topic)+'</b><button data-mq="cp">📋 คัดลอก JSON</button></div><pre class="mx-pre">'+pretty(s.payload)+'</pre></div>':'')+'</div></div>';
+ return h}
+window.MQ={vMq:vMq,log:ld};
+document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-mq]');if(!t)return;var k=t.dataset.mq;
+ if(k==='sz')return;
+ if(k==='last'){var b=br();if(!b)return;var r=String(b.mqttSendLast());if(r!=='OK')toast(r)}
+ else if(k==='batch')sendBatch();else if(k==='sim')simToggle();
+ else if(k==='gen'){sim=mkSim();render()}else if(k==='ssend'){simSend(true)}
+ else if(k==='row'){sel=+t.dataset.v;render()}
+ else if(k==='clr'){if(confirm('ล้างประวัติการส่งในหน้านี้?')){sv([]);sel=-1;render()}}
+ else if(k==='cp'){var e=ld()[sel];if(e){try{navigator.clipboard.writeText(JSON.stringify(e.payload,null,1));toast('📋 คัดลอกแล้ว')}catch(x){}}}},true);
+document.addEventListener('change',function(ev){var t=ev.target;if(t&&t.dataset&&t.dataset.mq==='sz'){simSz=+t.value;sim=mkSim();render()}},true);
+V.mqtt=vMq;var i=TABS.findIndex(function(t){return t[0]==='kset'});TABS.splice(i<0?TABS.length:i+1,0,['mqtt','📡 MQTT']);
+var st=document.createElement('style');st.textContent='.mx{display:grid;gap:12px;color:#0f172a}.mx-hero{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;background:linear-gradient(135deg,#0b5ec7,#0891b2);color:#fff;border-radius:18px;padding:16px 18px}.mx-hero h2{margin:0;font-size:1.3rem}.mx-hero p{margin:4px 0 0;opacity:.9;font-size:.9rem}.mx-chip{background:rgba(255,255,255,.2);border-radius:999px;padding:7px 14px;font-weight:700;font-size:.85rem}.mx-chip.mxon{background:#16a34a}'
++'.mx-flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.85rem}.mx-flow span{background:#f0f9ff;color:#0f172a;border:1px solid #bae6fd;border-radius:12px;padding:8px 10px}.mx-flow b{background:#0b5ec7;color:#fff;border-radius:50%;display:inline-block;width:1.5em;text-align:center;margin-right:4px}.mx-flow i{font-style:normal;color:#64748b}'
++'.mx-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.mx-card{background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:16px;padding:14px}.mx-card h3{margin:0 0 10px;font-size:1.05rem}.mx-card h3 small{font-weight:500;color:#64748b;margin-left:6px;font-size:.78rem}'
++'.mx-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:.92rem}.mx-kv span{color:#64748b}.mx-h{font-size:.82rem;color:#64748b;margin:10px 0 0}.mx .mono{font-family:ui-monospace,monospace;word-break:break-all}'
++'.mx-bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mx-bt button,.mx-bt select{padding:11px 14px;border-radius:12px;border:2px solid #94a3b8;background:#fff;color:#0f172a;font:700 .92rem system-ui;cursor:pointer}.mx-bt .pri{background:#0b5ec7;border-color:#0b5ec7;color:#fff}.mx-bt button:disabled{opacity:.4;cursor:default}.mx-bt label{font-size:.9rem;display:flex;gap:6px;align-items:center}'
++'.mx-st{margin-top:12px;font-size:.9rem}.mx-st .g{color:#16a34a}.mx-st .r{color:#dc2626}.mx .lnk{border:0;background:none;color:#0b5ec7;text-decoration:underline;cursor:pointer;margin-left:8px}'
++'.mx-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.mx-t{border:1px solid #e2e8f0;border-left:5px solid var(--c);border-radius:12px;padding:10px 12px;background:#f8fafc}.mx-t small{display:block;color:#64748b;font-size:.75rem}.mx-t b{font-size:1.15rem;word-break:break-all}.mx-t em{display:block;font-style:normal;color:#64748b;font-size:.78rem}.mx-bar{height:8px;border-radius:6px;background:#e2e8f0;margin-top:6px;overflow:hidden}.mx-bar i{display:block;height:100%}'
++'.mx-k{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;margin-top:10px}.mx-k span{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:5px 8px;font-family:ui-monospace,monospace;font-size:.82rem}.mx-k i{display:block;font-style:normal;color:#92400e;font-size:.7rem}'
++'.mx-l{display:grid;gap:6px}.mx-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;text-align:left;padding:9px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;color:#0f172a;cursor:pointer;font-size:.88rem}.mx-r.on{border-color:#0b5ec7;background:#eff6ff}.mx-r .g{color:#16a34a;font-weight:800}.mx-r .r{color:#dc2626;font-weight:800}.mx-r em{font-style:normal;background:#fef3c7;border-radius:6px;padding:1px 7px;font-size:.75rem}.mx-r small{color:#dc2626;width:100%}'
++'.mx-pre{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px;overflow:auto;max-height:340px;font-size:.78rem;margin:10px 0 0}.mx-d{margin-top:12px}.mx-sim{border-color:#d97706;background:#fffbeb}';
+document.head.appendChild(st);
+})();
+
+</script>
 </body></html>
