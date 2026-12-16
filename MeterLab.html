@@ -545,7 +545,7 @@ function jWritePanel(m,j,S2){const kp=S2.kp,d=kp.data,jet=m.jet,chg=d.new.map((v
  ${jet?'':`<div class="msg warn">เลือกชนิดมิเตอร์ก่อน (Reader ต้องรู้ว่าเป็นรุ่นไหน):<div class="jb-act"><button class="btn" data-act="j-jet" data-v="MJ">Multijet</button><button class="btn" data-act="j-jet" data-v="SJ">Single Jet</button></div></div>`}
  ${m.size?'':`<div class="msg warn">ยังไม่ทราบขนาดมิเตอร์ — ใส่ที่แท็บ ① ช่อง “ขนาด (mm)” (ปกติอ่านจาก Reader อัตโนมัติ)</div>`}
  <div class="jb-act"><button class="btn pri" data-act="j-rcopy" ${jet&&m.size?'':'disabled'}>📋 คัดลอกชุดนี้ไปวางใน Reader</button></div>
- <ol class="jb-how"><li>เปิดหน้า <b>Test Bench</b> (แท็บ “ทดสอบ”) → กดปุ่มลอย <b>“🔧 ปรับ K”</b> (ไม่ต้องใส่รหัส · แอป v79 ขึ้นไป)</li><li>เลือกมิเตอร์ → เลือกค่า K → กด <b>“เขียน K”</b> แล้วแตะมือถือที่มิเตอร์</li><li>ปิดคลัง (✕) แล้วแตะมือถือที่มิเตอร์ ถือนิ่ง — ดูแถบ เก่า → ใหม่ แล้วยืนยัน</li></ol>
+ <ol class="jb-how"><li>เปิดหน้า <b>Test Bench</b> (แท็บ “ทดสอบ”) → กดปุ่มลอย <b>“🔧 ปรับ K”</b> (ไม่ต้องใส่รหัส · แอป v79 ขึ้นไป)</li><li>เลือกมิเตอร์ → เลือกค่า K → กด <b>“เขียน K”</b> แล้วแตะมือถือที่มิเตอร์</li><li><b>กดทัชสวิตช์ที่มิเตอร์ค้าง 6 วินาที</b> ให้ MCU โหลดค่า K ใหม่ (ระบบมีตัวนับเวลาให้) แล้วจึงทดสอบซ้ำ</li><li>ปิดคลัง (✕) แล้วแตะมือถือที่มิเตอร์ ถือนิ่ง — ดูแถบ เก่า → ใหม่ แล้วยืนยัน</li></ol>
  <div class="jb-act"><button class="btn gold" data-act="j-write">✅ เขียนเสร็จแล้ว → ไปอ่านกลับตรวจ</button></div></div>`}
 function vJob(){const m=curM(),j=S.job&&m&&S.job.uid===m.uid?S.job:null;let h=`<h2>▶ ทำงานหน้างาน</h2>`;
  if(!m){const L=Object.values(DB.meters).sort((a,b)=>((b.rd&&b.rd.at)||b.created)-((a.rd&&a.rd.at)||a.created)).slice(0,6);
