@@ -3233,7 +3233,7 @@ function today(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)
 function say(t,ms){try{toast(t,ms||3200)}catch(e){}}
 var D=(function(){var d=null;try{d=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}if(!d||!d.sheets)d={sheets:[],cur:'',opt:{}};d.opt=d.opt||{};if(!(+d.opt.curMax>0))d.opt.curMax=25;if(!(+d.opt.batMin>0))d.opt.batMin=3;return d})();
 function save(){try{localStorage.setItem(LS,JSON.stringify(D))}catch(e){}}
-var ui={row:0,listen:false,msg:'',mk:'',pv:false,paste:false,busy:''};
+var cu={row:0,msg:'',mk:'',pv:false,paste:false,busy:''};
 function newRow(){return{uid:'',id:'',fw:'',cur:'',bat:'',nfc:'',lcd:'',flow:'skip',visual:'',ip68:'',remark:'',src:''}}
 function newSheet(){var lot='';try{var b=bench(),l=b&&b.list();if(l&&l.length)lot=l[0].lot||''}catch(e){}
  return{id:'CK'+Date.now().toString(36),lot:lot,date:today(),inspector:'',shift:'',model:'',rows:[newRow()],created:new Date().toISOString(),sent:{}}}
@@ -3266,25 +3266,48 @@ function parseDump(u,part,meta){var cov=function(a,b){return u.length>=b&&(!part
  if(cov(188,212)){var x=u[188+23],ok=(x>>4)<=9&&(x&15)<=9;if(ok)o.bat=((x>>4)*10+(x&15)+255)/100}
  var mu=meta&&(meta.uid||meta.tagUid||meta.tag_uid||meta.UID);if(mu)o.uid=String(mu).replace(/[^0-9A-Za-z]/g,'').toUpperCase();
  return o}
-function takeRead(o,from){var s=sheet(),r=s.rows[ui.row];if(!r)return false;
- if(!isEmpty(r)&&r.id&&o.id&&r.id!==o.id){var ex=-1;s.rows.forEach(function(q,i){if(q.id===o.id)ex=i});if(ex>=0)ui.row=ex;else{s.rows.push(newRow());ui.row=s.rows.length-1}r=s.rows[ui.row]}
+function takeRead(o,from){var s=sheet(),r=s.rows[cu.row];if(!r)return false;
+ if(!isEmpty(r)&&r.id&&o.id&&r.id!==o.id){var ex=-1;s.rows.forEach(function(q,i){if(q.id===o.id)ex=i});if(ex>=0)cu.row=ex;else{s.rows.push(newRow());cu.row=s.rows.length-1}r=s.rows[cu.row]}
  r.id=o.id||r.id;if(o.fw)r.fw=o.fw;if(o.uid)r.uid=o.uid;if(o.bat!=null&&r.bat==='')r.bat=String(o.bat);r.src=from||'nfc';
- ui.listen=false;ui.msg='✔ รับจากบอร์ดแล้ว · ID '+r.id+(r.uid?' · UID '+r.uid:' · (ไม่มี UID — พิมพ์เอง หรืออ่านซ้ำด้วยแอป Reader)')+(r.fw?' · FW '+r.fw:'')+(o.bat!=null?' · แบต '+o.bat+' V':'');ui.mk='ok';
+ cu.last={id:r.id,t:Date.now()};cu.msg='✔ รับจากบอร์ดแล้ว · ID '+r.id+(r.uid?' · UID '+r.uid:' · (ไม่มี UID — พิมพ์เอง หรืออ่านซ้ำด้วยแอป Reader)')+(r.fw?' · FW '+r.fw:'')+(o.bat!=null?' · แบต '+o.bat+' V':'');cu.mk='ok';
  save();say('✔ รับค่าจากบอร์ด '+(r.id||''));soft();return true}
-function hookLoad(){var o=window.load;if(o&&o.__ck)return;var f=function(buf,name){if(ui.listen){try{var p=parseDump(new Uint8Array(buf),window.NFC_PART&&window.NFC_PART.length?window.NFC_PART:null,window.NFC_META||null);if(p){window.NFC_PART=null;window.NFC_META=null;takeRead(p,'nfc');return}}catch(e){}}
-  return typeof o==='function'?o.apply(this,arguments):undefined};f.__ck=1;window.load=f}
-setInterval(hookLoad,1200);hookLoad();
-window.addEventListener('message',function(e){var d=e.data;if(ui.listen&&d&&d.type==='nfc-dump'&&d.hex){try{var p=parseDump(hexBytes(d.hex),d.partial&&d.ranges?d.ranges:null,d.uid?{uid:d.uid}:null);if(p)takeRead(p,'nfc')}catch(x){}}});
+window.addEventListener('message',function(e){var d=e.data;if(capturing()&&d&&d.type==='nfc-dump'&&d.hex){try{var p=parseDump(hexBytes(d.hex),d.partial&&d.ranges?d.ranges:null,d.uid?{uid:d.uid}:null);if(p)takeRead(p,'nfc')}catch(x){}}});
+/* ---- เชื่อมมือถือ ↔ คอม: ใช้ตัวรีเลย์เดียวกับ Test Bench (รหัสจับคู่เดียวกัน) ---- */
+function bw(){try{var w=(typeof BENCH_FR!=='undefined'&&BENCH_FR)?BENCH_FR.contentWindow:null;return w&&w.__smcvRec&&typeof w.eval==='function'?w:null}catch(e){return null}}
+function rl(){try{var w=bw();return w?w.eval('RL'):null}catch(e){return null}}
+function curMode(){var R=rl();if(!R)return'none';if(R.solo)return'solo';if(R.role==='recv')return'recv';if(R.role==='send')return'send';return'solo'}
+function capturing(){var m=curMode();if(m==='send')return false;if(D.opt.auto===false)return false;try{return ui.tab==='cks'}catch(e){return true}}
+function hookBench(){try{var w=bw();if(!w||typeof w.applyRead!=='function'||w.applyRead.__ck)return;var o=w.applyRead;
+ var f=function(r,src){try{if(capturing()&&r&&r.id&&!r.mech&&!r.bad&&/^(phone|app|paste|file)$/.test(src||'')){var u=r.meta&&(r.meta.uid||r.meta.tagUid);
+   takeRead({id:String(r.id),fw:r.fw||'',bat:r.bat==null?null:r.bat,uid:u?String(u).replace(/[^0-9A-Za-z]/g,'').toUpperCase():''},src==='phone'?'phone':'nfc');return src==='phone'}}catch(e){}
+  return o.apply(this,arguments)};f.__ck=1;w.applyRead=f}catch(e){}}
+setInterval(hookBench,1000);
+function rlSet(fn){var w=bw(),R=rl();if(!R){say('Test Bench ยังโหลดไม่เสร็จ — รอสักครู่แล้วลองใหม่');return}try{fn(w,R);w.rlSave();w.rlConnect();try{w.rlChip()}catch(e){}}catch(e){say('ตั้งค่าไม่สำเร็จ: '+e.message)}soft()}
+function sentBox(){var w=bw(),a=[];try{a=w?w.eval('SENT').slice(0,5):[]}catch(e){}
+ return'<div id="ck-sentbox">'+(a.length?a.map(function(x){var r=x.r||{},t=new Date(x.t);return'<div class="ck-sn '+(x.ok===true?'ok':x.ok===false?'bad':'')+'"><b>'+esc(r.id||'')+'</b><span>'+pad(t.getHours())+':'+pad(t.getMinutes())+':'+pad(t.getSeconds())+'</span><em>'+(x.ok===true?'✔ ส่งขึ้นจอคอมแล้ว':x.ok===false?'✖ ส่งไม่สำเร็จ'+(x.info?' · '+esc(x.info):''):'… กำลังส่ง')+'</em></div>'}).join(''):'<p class="ck-mu">ยังไม่มีการส่ง — แตะมือถือที่บอร์ดได้เลย</p>')+'</div>'}
+function pairHtml(){var w=bw(),R=rl();
+ if(!R)return'<div class="ck-card ck-pair"><h3>📡 เชื่อมมือถือ ↔ คอม</h3><p class="ck-mu">กำลังโหลด Test Bench… ถ้ายังไม่ขึ้น ให้เปิดแท็บ “Test Bench” หนึ่งครั้งแล้วกลับมา</p></div>';
+ var md=curMode(),T=[['recv','💻','ใช้คอม','กรอกเช็คชีตบนคอม · มือถือเป็นตัวอ่านบอร์ด'],['send','📱','มือถือ = ตัวอ่าน','แตะบอร์ดด้วยมือถือ → ส่งขึ้นจอคอม'],['solo','📲','มือถือเครื่องเดียว','อ่าน + กรอก + พิมพ์ PDF/Excel บนมือถือ']],st='';
+ try{st=w.rlText()}catch(e){}
+ var h='<div class="ck-card ck-pair"><div class="ck-top"><h3>📡 เชื่อมมือถือ ↔ คอม</h3><small class="ck-st">'+esc(st)+'</small></div><div class="ck-modes">'+T.map(function(t){return'<button type="button" class="ck-mode'+(md===t[0]?' on':'')+'" data-ck="mode" data-v="'+t[0]+'"><i>'+t[1]+'</i><b>'+t[2]+'</b><small>'+t[3]+'</small></button>'}).join('')+'</div>';
+ if(md==='recv')h+='<div class="ck-pc"><div><small>รหัสจับคู่ (ให้มือถือใส่รหัสนี้)</small><div class="ck-code">'+esc(String(R.code||'').toUpperCase()||'—')+'</div></div><div class="ck-pcb"><button class="ck-b" data-ck="copycode">⎘ คัดลอกรหัส</button><button class="ck-b" data-ck="newcode">🔄 สุ่มรหัสใหม่</button><button class="ck-b" data-ck="pping">📶 ส่งสัญญาณทดสอบ</button></div></div><ol class="ck-gd"><li>บนมือถือ เปิดแอป <b>SMCV4 Reader</b> → เมนู <b>เช็คชีตโรงงาน</b></li><li>เลือก <b>“มือถือ = ตัวอ่าน”</b> แล้วใส่รหัสด้านบน → กดบันทึก</li><li>แตะมือถือที่บอร์ด → UID · ID · เฟิร์มแวร์ ขึ้นที่คอมเอง</li></ol>';
+ else if(md==='send')h+='<div class="ck-pc"><label class="ck-fl"><span>รหัสจับคู่ (ดูที่จอคอม)</span><input id="ck-code" class="ck-codein" value="'+esc(String(R.code||'').toUpperCase())+'" maxlength="16" placeholder="เช่น ABCD2345" autocomplete="off"></label><div class="ck-pcb"><button class="ck-big" data-ck="savecode">💾 บันทึกรหัส</button><button class="ck-b" data-ck="pping">📶 ส่งสัญญาณทดสอบ</button></div></div><h4 class="ck-h4">ส่งล่าสุด</h4>'+sentBox();
+ else h+='<p class="ck-mu">โหมดนี้ทำงานบนเครื่องเดียว: แตะบอร์ด → กรอกผล → พิมพ์ PDF / ส่ง Excel · AWS · Google Sheet ได้จากเครื่องนี้</p>';
+ return h+'<p class="ck-mu">⚙ การตั้งค่านี้ใช้ร่วมกับหน้า Test Bench (รหัสเดียวกัน) · เชื่อมผ่านลิงก์ Google Apps Script เดียวกับที่ใช้อยู่</p></div>'}
+function sendView(){return'<div class="ck"><div class="ck-hero"><div><h2>📱 มือถือ = ตัวอ่านบอร์ด <small>ส่งขึ้นจอคอม</small></h2><p>แตะมือถือที่บอร์ดทีละตัว ค่า UID · Meter ID · เฟิร์มแวร์ · แบตเตอรี่ จะไปขึ้นที่หน้าเช็คชีตบนจอคอม — กรอกผลและพิมพ์ PDF ที่คอม</p></div></div>'+pairHtml()+'<div class="ck-card"><p class="ck-mu">ต้องการกรอกเช็คชีตที่มือถือเองโดยไม่ใช้คอม? เลือกโหมด <b>“มือถือเครื่องเดียว”</b> ด้านบน</p></div></div>'}
+setInterval(function(){try{if(ui.tab!=='cks')return;var el=document.getElementById('ck-root');if(!el)return;var w=bw(),st=el.querySelector('.ck-st');if(st&&w)st.textContent=w.rlText();var sb=document.getElementById('ck-sentbox');if(sb){var tmp=document.createElement('div');tmp.innerHTML=sentBox();sb.replaceWith(tmp.firstChild)}}catch(e){}},1500);
 /* ---- หน้าจอ ---- */
 function chip(v){return v==='pass'?'<b class="ck-c g">✔</b>':v==='fail'?'<b class="ck-c r">✖</b>':v==='skip'?'<b class="ck-c s">Skip</b>':'<b class="ck-c n">·</b>'}
 function fchip(e){return'<em class="ck-f '+e.lv+'">'+(e.lv==='pass'?'✔ PASS':e.lv==='fail'?'✖ FAIL':'… กำลังตรวจ')+'</em>'}
 function seg(f,v,opts){return'<div class="ck-seg">'+opts.map(function(o){return'<button type="button" class="'+(v===o[0]?'on '+o[2]:'')+'" data-ck="set" data-f="'+f+'" data-v="'+o[0]+'">'+o[1]+'</button>'}).join('')+'</div>'}
 function field(f,l,v,ph,mode,hint){return'<label class="ck-fl"><span>'+l+'</span><input data-ck="in" data-f="'+f+'" value="'+esc(v)+'" placeholder="'+esc(ph||'')+'"'+(mode?' inputmode="'+mode+'"':'')+' autocomplete="off" spellcheck="false">'+(hint?'<small>'+hint+'</small>':'')+'</label>'}
-function inner(){var s=sheet(),n=s.rows.length;if(ui.row>=n)ui.row=n-1;if(ui.row<0)ui.row=0;var r=s.rows[ui.row],e=ev(r),c=counts(s),inApp=false;try{inApp=!!(window.NfcBridge)}catch(x){}
- var dup=[];s.rows.forEach(function(q,i){if(i!==ui.row&&((r.id&&q.id===r.id)||(r.uid&&q.uid===r.uid)))dup.push(i+1)});
+function inner(){var s=sheet(),n=s.rows.length;if(cu.row>=n)cu.row=n-1;if(cu.row<0)cu.row=0;var r=s.rows[cu.row],e=ev(r),c=counts(s),inApp=false;try{inApp=!!(window.NfcBridge)}catch(x){}
+ var dup=[];s.rows.forEach(function(q,i){if(i!==cu.row&&((r.id&&q.id===r.id)||(r.uid&&q.uid===r.uid)))dup.push(i+1)});
+ if(curMode()==='send')return sendView();
  var h='<div class="ck"><div class="ck-hero"><div><h2>📋 เช็คชีตโรงงาน <small>Factory Final Test &amp; Staff Record</small></h2><p>ประกอบบอร์ดเข้าถ้วยทองแดง → อ่านบอร์ด · วัดกระแส · เช็ก LCD/กายภาพ/IP68 → บันทึกผลต่อบอร์ด → พิมพ์ PDF / Excel A4 / ส่ง Google Sheet และ AWS</p></div>'
  +'<div class="ck-cnt"><span class="g"><b>'+c.pass+'</b>ผ่าน</span><span class="r"><b>'+c.fail+'</b>ไม่ผ่าน</span><span class="a"><b>'+c.miss+'</b>กำลังตรวจ</span><span><b>'+c.n+'</b>ทั้งหมด</span></div></div>';
  /* หัวเอกสาร */
+ h+=pairHtml();
  h+='<div class="ck-card"><div class="ck-top"><h3>① หัวเอกสาร</h3><div class="ck-sh"><select data-ck="sheetsel">'+D.sheets.map(function(x){var cc=counts(x);return'<option value="'+x.id+'"'+(x.id===s.id?' selected':'')+'>'+esc((x.lot||'(ไม่ใส่ Lot)')+' · '+x.date+' · '+cc.n+' ตัว')+'</option>'}).join('')+'</select><button class="ck-b" data-ck="sheetnew">＋ ใบใหม่</button><button class="ck-b x" data-ck="sheetdel">🗑 ลบใบนี้</button></div></div>'
  +'<div class="ck-g4"><label class="ck-fl"><span>Lot No.</span><input data-ck="hd" data-f="lot" list="ck-lots" value="'+esc(s.lot)+'" placeholder="เช่น BATCH-335687"></label>'
  +'<label class="ck-fl"><span>Production Date</span><input type="date" data-ck="hd" data-f="date" value="'+esc(s.date)+'"></label>'
@@ -3292,11 +3315,11 @@ function inner(){var s=sheet(),n=s.rows.length;if(ui.row>=n)ui.row=n-1;if(ui.row
  +'<label class="ck-fl"><span>Shift (กะ)</span><select data-ck="hd" data-f="shift"><option value="">— เลือก —</option>'+['เช้า','บ่าย','ดึก','OT'].map(function(x){return'<option'+(s.shift===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label></div>'
  +'<datalist id="ck-lots">'+lots().map(function(x){return'<option value="'+esc(x)+'">'}).join('')+'</datalist></div>';
  /* ตัวกรอกทีละบอร์ด */
- h+='<div class="ck-card ck-ed"><div class="ck-top"><h3>② ตรวจบอร์ดทีละตัว</h3><div class="ck-nav"><button class="ck-b" data-ck="prev"'+(ui.row<1?' disabled':'')+'>◀</button><b>บอร์ดที่ '+(ui.row+1)+' / '+n+'</b><button class="ck-b" data-ck="next">▶</button><button class="ck-b p" data-ck="add">＋ บอร์ดใหม่</button></div></div>';
- h+='<div class="ck-rd '+(ui.listen?'on':'')+'"><div><button class="ck-big" data-ck="listen">'+(ui.listen?'⏹ หยุดรอ':'📲 อ่านจากบอร์ด (แตะมือถือ)')+'</button> <button class="ck-b" data-ck="paste">⌨ วางข้อมูล HEX</button></div>'
- +'<small>'+(ui.listen?'กำลังรอรับค่า… แตะมือถือที่บอร์ด (ได้ UID · Meter ID · เฟิร์มแวร์ · แบตเตอรี่ อัตโนมัติ)':inApp?'กดปุ่มแล้วแตะมือถือที่บอร์ด ระบบจะกรอก UID · ID · เฟิร์มแวร์ ให้เอง':'เปิดในเบราว์เซอร์: อ่านจากบอร์ดไม่ได้ — ใช้ปุ่มวาง HEX หรือพิมพ์เอง (เปิดหน้านี้ในแอป SMCV4 Reader จะอ่านจากบอร์ดได้)')+'</small></div>';
- if(ui.paste)h+='<div class="ck-paste"><textarea id="ck-hex" placeholder="วางข้อมูล HEX ที่อ่านจากบอร์ด (ทั้งก้อน) แล้วกด “ใส่ข้อมูล”"></textarea><button class="ck-b p" data-ck="pasteok">ใส่ข้อมูล</button></div>';
- if(ui.msg)h+='<div class="ck-msg '+ui.mk+'">'+esc(ui.msg)+'</div>';
+ h+='<div class="ck-card ck-ed"><div class="ck-top"><h3>② ตรวจบอร์ดทีละตัว</h3><div class="ck-nav"><button class="ck-b" data-ck="prev"'+(cu.row<1?' disabled':'')+'>◀</button><b>บอร์ดที่ '+(cu.row+1)+' / '+n+'</b><button class="ck-b" data-ck="next">▶</button><button class="ck-b p" data-ck="add">＋ บอร์ดใหม่</button></div></div>';
+ var md=curMode(),R0=rl(),rdt=md==='recv'?'🟢 รอรับจากมือถือที่จับคู่ไว้ (รหัส '+esc(String(R0&&R0.code||'').toUpperCase())+') — แตะมือถือที่บอร์ด ค่าจะขึ้นที่นี่เอง':inApp?'🟢 พร้อมอ่านจากบอร์ด — แตะมือถือที่บอร์ดได้เลย ระบบจะกรอก UID · ID · เฟิร์มแวร์ · แบตเตอรี่ ให้เอง':'เปิดในเบราว์เซอร์: อ่านจากบอร์ดตรง ๆ ไม่ได้ — เลือกโหมด “ใช้คอม” แล้วจับคู่กับมือถือด้านบน หรือใช้ปุ่มวางข้อมูล HEX / พิมพ์เอง';
+ h+='<div class="ck-rd on"><div><b>📲 รับค่าจากบอร์ด</b> <button class="ck-b" data-ck="paste">⌨ วางข้อมูล HEX</button></div><small>'+rdt+'</small></div>';
+ if(cu.paste)h+='<div class="ck-paste"><textarea id="ck-hex" placeholder="วางข้อมูล HEX ที่อ่านจากบอร์ด (ทั้งก้อน) แล้วกด “ใส่ข้อมูล”"></textarea><button class="ck-b p" data-ck="pasteok">ใส่ข้อมูล</button></div>';
+ if(cu.msg)h+='<div class="ck-msg '+cu.mk+'">'+esc(cu.msg)+'</div>';
  h+='<div class="ck-g3">'+field('uid','UID',r.uid,'UID ของบอร์ด')+field('id','Meter ID',r.id,'ID ที่ใส่บนบอร์ด','numeric')+field('fw','Firmware Version',r.fw,'เช่น 1.2.3')+'</div>';
  h+='<div class="ck-dup">'+(dup.length?'<div class="ck-msg a">⚠ ID/UID นี้ซ้ำกับบอร์ดที่ '+dup.join(', ')+' ในใบนี้</div>':'')+'</div>';
  var cn=num(r.cur),bn=num(r.bat);
@@ -3309,17 +3332,17 @@ function inner(){var s=sheet(),n=s.rows.length;if(ui.row>=n)ui.row=n-1;if(ui.row
  h+='<div class="ck-res '+e.lv+'"><div><b>ผลสุดท้าย (Final Result)</b><div>'+fchip(e)+'</div></div><small>'+(e.lv==='pass'?'ผ่านครบทุกหัวข้อ':e.bad.length?'ไม่ผ่าน: '+esc(e.bad.join(' · ')):'ยังขาด: '+esc(e.miss.join(' · ')))+'</small>'
  +'<button class="ck-big" data-ck="next2">บันทึก → บอร์ดถัดไป ➜</button></div></div>';
  /* ตารางสรุป */
- h+='<div class="ck-card"><div class="ck-top"><h3>③ ตารางบันทึก <small>แตะแถวเพื่อแก้ไข</small></h3><div class="ck-nav"><button class="ck-b x" data-ck="del">🗑 ลบบอร์ดที่ '+(ui.row+1)+'</button></div></div><div class="ck-tw"><table class="ck-t"><thead><tr><th>No.</th><th>UID</th><th>Meter ID</th><th>FW</th><th>กระแส µA<br><small>&lt; '+D.opt.curMax+'</small></th><th>แบต V<br><small>&gt; '+D.opt.batMin.toFixed(2)+'</small></th><th>NFC</th><th>LCD</th><th>Flow</th><th>Visual</th><th>IP68</th><th>Final</th><th>Remark</th></tr></thead><tbody>'
- +s.rows.map(function(q,i){var z=ev(q),cn2=num(q.cur),bn2=num(q.bat);return'<tr data-ck="row" data-i="'+i+'" class="'+(i===ui.row?'sel':'')+'"><td>'+(i+1)+'</td><td class="m">'+esc(q.uid)+'</td><td class="m"><b>'+esc(q.id)+'</b></td><td>'+esc(q.fw)+'</td><td class="'+(cn2==null?'':cn2<D.opt.curMax?'tg':'tr')+'">'+esc(q.cur)+'</td><td class="'+(bn2==null?'':bn2>D.opt.batMin?'tg':'tr')+'">'+esc(q.bat)+'</td><td>'+chip(q.nfc)+'</td><td>'+chip(q.lcd)+'</td><td>'+chip(z.flow==='skip'?'skip':z.flow)+'</td><td>'+chip(q.visual)+'</td><td>'+chip(q.ip68)+'</td><td>'+(isEmpty(q)?'':fchip(z))+'</td><td class="rm">'+esc(q.remark)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
+ h+='<div class="ck-card"><div class="ck-top"><h3>③ ตารางบันทึก <small>แตะแถวเพื่อแก้ไข</small></h3><div class="ck-nav"><button class="ck-b x" data-ck="del">🗑 ลบบอร์ดที่ '+(cu.row+1)+'</button></div></div><div class="ck-tw"><table class="ck-t"><thead><tr><th>No.</th><th>UID</th><th>Meter ID</th><th>FW</th><th>กระแส µA<br><small>&lt; '+D.opt.curMax+'</small></th><th>แบต V<br><small>&gt; '+D.opt.batMin.toFixed(2)+'</small></th><th>NFC</th><th>LCD</th><th>Flow</th><th>Visual</th><th>IP68</th><th>Final</th><th>Remark</th></tr></thead><tbody>'
+ +s.rows.map(function(q,i){var z=ev(q),cn2=num(q.cur),bn2=num(q.bat);return'<tr data-ck="row" data-i="'+i+'" class="'+(i===cu.row?'sel':'')+'"><td>'+(i+1)+'</td><td class="m">'+esc(q.uid)+'</td><td class="m"><b>'+esc(q.id)+'</b></td><td>'+esc(q.fw)+'</td><td class="'+(cn2==null?'':cn2<D.opt.curMax?'tg':'tr')+'">'+esc(q.cur)+'</td><td class="'+(bn2==null?'':bn2>D.opt.batMin?'tg':'tr')+'">'+esc(q.bat)+'</td><td>'+chip(q.nfc)+'</td><td>'+chip(q.lcd)+'</td><td>'+chip(z.flow==='skip'?'skip':z.flow)+'</td><td>'+chip(q.visual)+'</td><td>'+chip(q.ip68)+'</td><td>'+(isEmpty(q)?'':fchip(z))+'</td><td class="rm">'+esc(q.remark)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
  /* พิมพ์ / ส่ง */
  var sent=s.sent||{};
  h+='<div class="ck-card"><h3>④ พิมพ์ · ส่งออก · ส่งเก็บ</h3><div class="ck-act">'
  +'<button class="ck-big" data-ck="pv">🖨 พรีวิว / PDF (A4)</button><button class="ck-big" data-ck="xlsx">⬇ Excel (A4)</button>'
- +'<button class="ck-big a" data-ck="aws"'+(ui.busy==='aws'?' disabled':'')+'>☁️ ส่งเก็บ AWS</button><button class="ck-big g" data-ck="gs"'+(ui.busy==='gs'?' disabled':'')+'>📗 ส่ง Google Sheet</button><button class="ck-b" data-ck="json">💾 สำรอง JSON</button></div>'
+ +'<button class="ck-big a" data-ck="aws"'+(cu.busy==='aws'?' disabled':'')+'>☁️ ส่งเก็บ AWS</button><button class="ck-big g" data-ck="gs"'+(cu.busy==='gs'?' disabled':'')+'>📗 ส่ง Google Sheet</button><button class="ck-b" data-ck="json">💾 สำรอง JSON</button></div>'
  +'<div class="ck-sent">'+(sent.aws?'☁️ ส่ง AWS ล่าสุด '+new Date(sent.aws.t).toLocaleString('th-TH')+' · '+sent.aws.n+' ตัว':'☁️ ยังไม่ได้ส่ง AWS')+' &nbsp;·&nbsp; '+(sent.gs?'📗 ส่ง Google Sheet ล่าสุด '+new Date(sent.gs.t).toLocaleString('th-TH')+' · '+sent.gs.n+' แถว':'📗 ยังไม่ได้ส่ง Google Sheet')+'</div>'
  +'<details class="ck-more"><summary>ตั้งค่าเกณฑ์ผ่าน/ไม่ผ่าน · วิธีตั้งค่าปลายทาง</summary><div class="ck-g2"><label class="ck-fl"><span>กระแส Mainboard ต้องน้อยกว่า (µA)</span><input data-ck="opt" data-f="curMax" value="'+D.opt.curMax+'" inputmode="decimal"></label><label class="ck-fl"><span>แบตเตอรี่ต้องมากกว่า (V)</span><input data-ck="opt" data-f="batMin" value="'+D.opt.batMin+'" inputmode="decimal"></label></div>'
  +'<p>☁️ <b>AWS</b>: ใช้การตั้งค่าเดียวกับแท็บ 📡 ส่งเก็บ (ติ๊ก AWS (API) ใส่ URL + WRITE_KEY) · ต้องอัปเดตโค้ด Lambda เป็นรุ่น v2 (ไฟล์ smcv4_lambda.py) ก่อนครั้งแรก<br>📗 <b>Google Sheet</b>: ใช้ลิงก์/รหัสเดียวกับแท็บ 📇 ทะเบียนมิเตอร์ · ต้องวางสคริปต์รุ่นใหม่ (v12) แล้ว Deploy เวอร์ชันใหม่ครั้งหนึ่ง <button class="ck-b" data-ck="gscode">⎘ คัดลอกสคริปต์ใหม่</button></p></details>'
- +(ui.out?'<div class="ck-msg '+(ui.outk||'')+'">'+esc(ui.out)+'</div>':'')+'</div>';
+ +(cu.out?'<div class="ck-msg '+(cu.outk||'')+'">'+esc(cu.out)+'</div>':'')+'</div>';
  return h+'</div>'}
 function lots(){var a=[];D.sheets.forEach(function(s){if(s.lot&&a.indexOf(s.lot)<0)a.push(s.lot)});try{var l=bench().list();l.forEach(function(x){if(x.lot&&a.indexOf(x.lot)<0)a.push(x.lot)})}catch(e){}return a}
 function vCks(){sheet();return'<div id="ck-root">'+inner()+'</div>'}
@@ -3393,45 +3416,49 @@ function recs(s){var out=[],at=new Date().toISOString();s.rows.forEach(function(
  out.push({schema:'smcv4.checksheet/1',meterId:q.id,uid:q.uid||'',firmware:q.fw||'',lot:s.lot||'',productionDate:s.date||'',inspector:s.inspector||'',shift:s.shift||'',sheetId:s.id,no:i+1,page:Math.floor(i/PER)+1,
   currentUa:num(q.cur),batteryV:num(q.bat),checks:{nfc:q.nfc||'',lcd:q.lcd||'',visual:q.visual||'',ip68:q.ip68||''},flow:{mode:q.flow==='skip'?'skip':'bench',result:fl==null?'':fl},
   final:z.lv==='pass'?'pass':z.lv==='fail'?'fail':'incomplete',reasons:z.lv==='pass'?[]:z.lv==='fail'?z.bad:z.miss,remark:q.remark||'',limits:{currentMaxUa:D.opt.curMax,batteryMinV:D.opt.batMin},at:at,source:'smcv4-app'})});return out}
-function out(t,k){ui.out=t;ui.outk=k||'';soft()}
+function out(t,k){cu.out=t;cu.outk=k||'';soft()}
 function awsSend(){var s=sheet(),rs=recs(s),a={};try{a=(JSON.parse(localStorage.getItem('smcv.dest')||'{}')||{}).aws||{}}catch(e){}
  if(!rs.length)return out('ยังไม่มีบอร์ดที่มี Meter ID ให้ส่ง','a');
  if(!a.url||!a.key)return out('ยังไม่ได้ตั้งค่า AWS — ไปที่แท็บ 📡 ส่งเก็บ · ติ๊ก “AWS (API)” ใส่ URL + WRITE_KEY แล้วกลับมาส่งใหม่','a');
- var base=String(a.url).replace(/\/+$/,''),H={'x-api-key':a.key};ui.busy='aws';out('กำลังตรวจ Lambda…');
+ var base=String(a.url).replace(/\/+$/,''),H={'x-api-key':a.key};cu.busy='aws';out('กำลังตรวจ Lambda…');
  fetch(base+'/health',{headers:H}).then(function(r){return r.json().catch(function(){return{}})}).then(function(j){
   if(!j||j.ok!==true)throw new Error((j&&j.error)||'คีย์ไม่ถูกต้อง หรือ URL ผิด');
   if(!(j.v>=2))throw new Error('Lambda ยังเป็นรุ่นเก่า (ไม่รองรับเช็คชีต) — ส่งตอนนี้จะไปทับข้อมูลมิเตอร์ ระบบจึงหยุดไว้ · ให้วางโค้ด smcv4_lambda.py ตัวใหม่ แล้วกด Deploy (ดูคู่มือ)');
   var chunks=[];for(var i=0;i<rs.length;i+=100)chunks.push(rs.slice(i,i+100));var done=0;
   return chunks.reduce(function(pr,ch){return pr.then(function(){return fetch(base+'/ingest',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':a.key},body:JSON.stringify({schema:'smcv4.ingest/1',sentAt:new Date().toISOString(),source:'smcv4-app',records:ch})}).then(function(r){return r.json().catch(function(){return{}}).then(function(b){if(!r.ok||!b.ok)throw new Error((b&&b.error)||('HTTP '+r.status));done+=b.stored||0})})})},Promise.resolve()).then(function(){return done})
- }).then(function(n){ui.busy='';s.sent=s.sent||{};s.sent.aws={t:Date.now(),n:n};save();out('✅ ส่งเข้า AWS แล้ว '+n+' ตัว — ดูที่ CoreDash Water › เช็คชีตโรงงาน','ok');say('☁️ ส่งเช็คชีตเข้า AWS '+n+' ตัว')})
- .catch(function(e){ui.busy='';out('❌ '+(e&&e.message||e),'bad')})}
+ }).then(function(n){cu.busy='';s.sent=s.sent||{};s.sent.aws={t:Date.now(),n:n};save();out('✅ ส่งเข้า AWS แล้ว '+n+' ตัว — ดูที่ CoreDash Water › เช็คชีตโรงงาน','ok');say('☁️ ส่งเช็คชีตเข้า AWS '+n+' ตัว')})
+ .catch(function(e){cu.busy='';out('❌ '+(e&&e.message||e),'bad')})}
 function gsSend(){var s=sheet(),rs=recs(s);if(!s.rows.some(function(q){return!isEmpty(q)}))return out('ยังไม่มีข้อมูลให้ส่ง','a');
  var c=null;try{c=window.smcvGsCfg()}catch(e){}if(!c||!c.url)return out('ยังไม่ได้ตั้งลิงก์ Google Sheet — ไปที่แท็บ 📇 ทะเบียนมิเตอร์ › การ์ด ☁️ ใส่ลิงก์ Web App ก่อน','a');
- ui.busy='gs';out('กำลังตรวจสคริปต์ Google…');
+ cu.busy='gs';out('กำลังตรวจสคริปต์ Google…');
  var rows=[];s.rows.forEach(function(q,i){if(isEmpty(q))return;var z=ev(q);rows.push({fid:s.id+'#'+(i+1),ts:Date.now(),lot:s.lot,date:s.date,inspector:s.inspector,shift:s.shift,sheet:s.id,no:i+1,uid:q.uid,id:q.id,fw:q.fw,curUa:q.cur,batV:q.bat,nfc:q.nfc,lcd:q.lcd,flow:q.flow==='skip'?'skip':(z.flow||''),visual:q.visual,ip68:q.ip68,final:z.lv==='pass'?'pass':z.lv==='fail'?'fail':'incomplete',remark:q.remark})});
  gsCall(c,{action:'stats'}).then(function(j){if(!(j&&j.ver>=12))throw new Error('สคริปต์ Google ยังเป็นรุ่นเก่า (v'+(j&&j.ver||'?')+') — กด “คัดลอกสคริปต์ใหม่” วางทับ แล้ว Deploy เวอร์ชันใหม่ (ต้องเป็น v12)');
-  return gsCall(c,null,{action:'fput',rows:rows})}).then(function(j){if(!j||j.error)throw new Error((j&&j.error)||'ส่งไม่สำเร็จ');ui.busy='';s.sent=s.sent||{};s.sent.gs={t:Date.now(),n:rows.length};save();out('✅ ส่ง Google Sheet แล้ว · เพิ่มใหม่ '+(j.saved||0)+' · อัปเดต '+(j.updated||0)+' แถว (แท็บชื่อ Checksheet)','ok');say('📗 ส่ง Google Sheet '+rows.length+' แถว')})
- .catch(function(e){ui.busy='';out('❌ '+(e&&e.message||e)+(e&&e.hint?' — '+e.hint:''),'bad')})}
+  return gsCall(c,null,{action:'fput',rows:rows})}).then(function(j){if(!j||j.error)throw new Error((j&&j.error)||'ส่งไม่สำเร็จ');cu.busy='';s.sent=s.sent||{};s.sent.gs={t:Date.now(),n:rows.length};save();out('✅ ส่ง Google Sheet แล้ว · เพิ่มใหม่ '+(j.saved||0)+' · อัปเดต '+(j.updated||0)+' แถว (แท็บชื่อ Checksheet)','ok');say('📗 ส่ง Google Sheet '+rows.length+' แถว')})
+ .catch(function(e){cu.busy='';out('❌ '+(e&&e.message||e)+(e&&e.hint?' — '+e.hint:''),'bad')})}
 /* ---- เหตุการณ์ ---- */
-function setField(f,v){var r=sheet().rows[ui.row];if(!r)return;r[f]=v}
+function setField(f,v){var r=sheet().rows[cu.row];if(!r)return;r[f]=v}
 document.addEventListener('input',function(ev){var t=ev.target;if(!t||!t.dataset||!t.dataset.ck)return;var k=t.dataset.ck,s=sheet();
  if(k==='in'){var f=t.dataset.f,v=t.value;if(f==='uid'){var u2=v.replace(/[^0-9A-Za-z]/g,'').toUpperCase();if(u2!==v){t.value=u2;v=u2}}setField(f,v);save();partial()}
  else if(k==='hd'){s[t.dataset.f]=t.value;save();var o=document.querySelector('#ck-root .ck-sh select option[value="'+s.id+'"]');if(o){var cc=counts(s);o.textContent=(s.lot||'(ไม่ใส่ Lot)')+' · '+s.date+' · '+cc.n+' ตัว'}}
  else if(k==='opt'){var n=parseFloat(String(t.value).replace(',','.'));if(n>0){D.opt[t.dataset.f]=n;save();partial()}}},true);
-document.addEventListener('change',function(ev){var t=ev.target;if(!t||!t.dataset)return;if(t.dataset.ck==='sheetsel'){D.cur=t.value;ui.row=0;ui.msg='';ui.out='';save();soft()}},true);
-document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-ck]');if(!t)return;var k=t.dataset.ck;if(k==='in'||k==='hd'||k==='opt'||k==='sheetsel')return;var s=sheet(),r=s.rows[ui.row];
+document.addEventListener('change',function(ev){var t=ev.target;if(!t||!t.dataset)return;if(t.dataset.ck==='sheetsel'){D.cur=t.value;cu.row=0;cu.msg='';cu.out='';save();soft()}},true);
+document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-ck]');if(!t)return;var k=t.dataset.ck;if(k==='in'||k==='hd'||k==='opt'||k==='sheetsel')return;var s=sheet(),r=s.rows[cu.row];
  if(k==='set'){var f=t.dataset.f,v=t.dataset.v;if(f==='flow')r.flow=v;else r[f]=(r[f]===v?'':v);save();soft();return}
- if(k==='row'){ui.row=+t.dataset.i;ui.msg='';soft();var ed=document.querySelector('#ck-root .ck-ed');if(ed&&ed.scrollIntoView)ed.scrollIntoView({behavior:'smooth',block:'start'});return}
- if(k==='add'){s.rows.push(newRow());ui.row=s.rows.length-1;ui.msg='';save();soft();return}
- if(k==='prev'){ui.row=Math.max(0,ui.row-1);ui.msg='';soft();return}
- if(k==='next'){if(ui.row>=s.rows.length-1)s.rows.push(newRow());ui.row++;ui.msg='';save();soft();return}
- if(k==='next2'){if(isEmpty(r)){say('ยังไม่ได้กรอกข้อมูลบอร์ดนี้');return}var e=ev2(r);if(ui.row>=s.rows.length-1)s.rows.push(newRow());ui.row++;ui.msg='✔ บันทึกบอร์ดก่อนหน้า ('+e+') แล้ว · พร้อมบอร์ดถัดไป';ui.mk='ok';save();soft();var ed2=document.querySelector('#ck-root .ck-ed');if(ed2&&ed2.scrollIntoView)ed2.scrollIntoView({behavior:'smooth',block:'start'});return}
- if(k==='del'){if(s.rows.length<=1){s.rows=[newRow()]}else{if(!confirm('ลบบอร์ดที่ '+(ui.row+1)+' ออกจากใบนี้?'))return;s.rows.splice(ui.row,1)}ui.row=Math.min(ui.row,s.rows.length-1);save();soft();return}
- if(k==='listen'){ui.listen=!ui.listen;ui.msg='';hookLoad();soft();return}
- if(k==='paste'){ui.paste=!ui.paste;soft();return}
- if(k==='pasteok'){var tx=document.getElementById('ck-hex'),u=hexBytes(tx&&tx.value),p=parseDump(u,null,null);if(!p){ui.msg='อ่านข้อมูลไม่ได้ — ต้องเป็น HEX ที่ยาวถึงอย่างน้อย 76 ไบต์ (มี Meter ID ตำแหน่ง 72–75)';ui.mk='bad';soft();return}ui.paste=false;takeRead(p,'paste');return}
- if(k==='sheetnew'){var n=newSheet();D.sheets.unshift(n);D.cur=n.id;ui.row=0;ui.msg='';ui.out='';save();soft();return}
- if(k==='sheetdel'){if(!confirm('ลบใบเช็คชีตนี้ทั้งใบ (Lot '+(s.lot||'-')+' · '+s.date+')?\nข้อมูลที่ส่ง AWS/Google Sheet ไปแล้วจะไม่ถูกลบ'))return;D.sheets=D.sheets.filter(function(x){return x.id!==s.id});D.cur=D.sheets[0]?D.sheets[0].id:'';ui.row=0;save();soft();return}
+ if(k==='row'){cu.row=+t.dataset.i;cu.msg='';soft();var ed=document.querySelector('#ck-root .ck-ed');if(ed&&ed.scrollIntoView)ed.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if(k==='add'){s.rows.push(newRow());cu.row=s.rows.length-1;cu.msg='';save();soft();return}
+ if(k==='prev'){cu.row=Math.max(0,cu.row-1);cu.msg='';soft();return}
+ if(k==='next'){if(cu.row>=s.rows.length-1)s.rows.push(newRow());cu.row++;cu.msg='';save();soft();return}
+ if(k==='next2'){if(isEmpty(r)){say('ยังไม่ได้กรอกข้อมูลบอร์ดนี้');return}var e=ev2(r);if(cu.row>=s.rows.length-1)s.rows.push(newRow());cu.row++;cu.msg='✔ บันทึกบอร์ดก่อนหน้า ('+e+') แล้ว · พร้อมบอร์ดถัดไป';cu.mk='ok';save();soft();var ed2=document.querySelector('#ck-root .ck-ed');if(ed2&&ed2.scrollIntoView)ed2.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if(k==='del'){if(s.rows.length<=1){s.rows=[newRow()]}else{if(!confirm('ลบบอร์ดที่ '+(cu.row+1)+' ออกจากใบนี้?'))return;s.rows.splice(cu.row,1)}cu.row=Math.min(cu.row,s.rows.length-1);save();soft();return}
+ if(k==='mode'){var v=t.dataset.v;rlSet(function(w,R){if(v==='recv'){R.role='recv';R.solo=false;if(!R.code||!/^[a-z0-9]{6,16}$/.test(R.code))R.code=w.eval('rlGen()')}else if(v==='send'){R.role='send';R.solo=false}else{R.solo=true;if(R.role==='send')R.role='off'}});return}
+ if(k==='savecode'){var cv=String((document.getElementById('ck-code')||{}).value||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(cv.length<6)return say('รหัสต้องยาว 6–16 ตัว (ตัวอักษร a–z และเลข 0–9)');rlSet(function(w,R){R.code=cv;R.role='send';R.solo=false});say('💾 บันทึกรหัสแล้ว');return}
+ if(k==='newcode'){rlSet(function(w,R){R.code=w.eval('rlGen()')});return}
+ if(k==='copycode'){var R1=rl();try{navigator.clipboard.writeText(String(R1&&R1.code||'').toUpperCase());say('⎘ คัดลอกรหัสแล้ว')}catch(e){say('คัดลอกไม่ได้')}return}
+ if(k==='pping'){var w2=bw(),R2=rl();if(!w2||!R2)return;if(!R2.code)return say('ยังไม่มีรหัสจับคู่');try{w2.rlPost({v:1,t:'ping',ts:Date.now(),from:R2.role}).then(function(){say('📶 ส่งสัญญาณทดสอบแล้ว — อีกเครื่องต้องขึ้นข้อความรับสัญญาณ',4500)},function(e){say('ส่งไม่สำเร็จ: '+(e&&e.message||e),5000)})}catch(e){say('ส่งไม่สำเร็จ')}return}
+ if(k==='paste'){cu.paste=!cu.paste;soft();return}
+ if(k==='pasteok'){var tx=document.getElementById('ck-hex'),u=hexBytes(tx&&tx.value),p=parseDump(u,null,null);if(!p){cu.msg='อ่านข้อมูลไม่ได้ — ต้องเป็น HEX ที่ยาวถึงอย่างน้อย 76 ไบต์ (มี Meter ID ตำแหน่ง 72–75)';cu.mk='bad';soft();return}cu.paste=false;takeRead(p,'paste');return}
+ if(k==='sheetnew'){var n=newSheet();D.sheets.unshift(n);D.cur=n.id;cu.row=0;cu.msg='';cu.out='';save();soft();return}
+ if(k==='sheetdel'){if(!confirm('ลบใบเช็คชีตนี้ทั้งใบ (Lot '+(s.lot||'-')+' · '+s.date+')?\nข้อมูลที่ส่ง AWS/Google Sheet ไปแล้วจะไม่ถูกลบ'))return;D.sheets=D.sheets.filter(function(x){return x.id!==s.id});D.cur=D.sheets[0]?D.sheets[0].id:'';cu.row=0;save();soft();return}
  if(k==='pv'){pvShow(true);return}
  if(k==='pvx'){pvShow(false);return}
  if(k==='print'){window.print();return}
@@ -3475,6 +3502,9 @@ var st=document.createElement('style');st.textContent=[
 '.ck-pg table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.5pt}.ck-pg th{white-space:normal;overflow-wrap:anywhere;background:#d9ead3;border:1px solid #000;padding:1.2mm;font-size:8pt;line-height:1.15}.ck-pg td{border:1px solid #000;height:7.1mm;padding:0 1.2mm;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:clip}.ck-pg td.m{font-family:Consolas,monospace;font-size:7.5pt}.ck-pg td.rm{text-align:left;white-space:normal;font-size:7.5pt;line-height:1.1}.ck-pg td.p{background:#c6efce;font-weight:700}.ck-pg td.f{background:#ffc7ce;font-weight:700}.ck-pg td.s{color:#555}',
 '',
 '.ck-sg{display:flex;justify-content:space-between;margin-top:5mm;font-size:8.5pt}.ck-sg .r{color:#666;font-size:7.5pt;align-self:flex-end}',
+'.ck-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}.ck-mode{font:inherit;text-align:left;display:grid;gap:3px;padding:12px 14px;border-radius:14px;border:2px solid #e2e8f0;background:#f8fafc;cursor:pointer;color:#0f172a}.ck-mode i{font-style:normal;font-size:1.6rem}.ck-mode b{font-size:1rem}.ck-mode small{color:#64748b;font-size:.8rem}.ck-mode.on{border-color:#0891b2;background:#ecfeff;box-shadow:0 0 0 3px rgba(8,145,178,.15)}',
+'.ck-pc{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin:6px 0 10px}.ck-code{font-family:Consolas,monospace;font-weight:800;font-size:2rem;letter-spacing:.18em;color:#0e7490;background:#f0f9ff;border:2px dashed #7dd3fc;border-radius:12px;padding:6px 18px}.ck-codein{font-family:Consolas,monospace;font-weight:800;letter-spacing:.15em;text-transform:uppercase;font-size:1.3rem!important}.ck-pcb{display:flex;gap:8px;flex-wrap:wrap}.ck-gd{margin:6px 0 8px 18px;color:#475569;font-size:.9rem;line-height:1.7}.ck-mu{color:#64748b;font-size:.84rem;margin:6px 0 0}.ck-h4{margin:12px 0 6px;font-size:.95rem}.ck-st{color:#0e7490;font-weight:600}',
+'.ck-sn{display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:10px;background:#f8fafc;margin-bottom:6px}.ck-sn b{font-family:Consolas,monospace}.ck-sn span{color:#64748b;font-size:.82rem}.ck-sn em{font-style:normal;margin-left:auto;color:#475569}.ck-sn.ok em{color:#16a34a;font-weight:600}.ck-sn.bad em{color:#dc2626}',
 '@media print{@page{size:A4 landscape;margin:0}body.ck-pvon>*:not(#ck-pv){display:none!important}body.ck-pvon{background:#fff!important}#ck-pv{position:static;background:#fff;padding:0;overflow:visible}.ck-pvb{display:none}.ck-pg{margin:0;box-shadow:none}}'
 ].join('');document.head.appendChild(st);
 var i=TABS.findIndex(function(t){return t[0]==='mqtt'});TABS.splice(i<0?TABS.length:i,0,['cks','📋 เช็คชีตโรงงาน']);
