@@ -3284,7 +3284,8 @@ function hookBench(){try{var w=bw();if(!w||typeof w.applyRead!=='function'||w.ap
 function hookRecv(){try{var w=bw();if(!w||typeof w.rlRecv!=='function'||w.rlRecv.__ck)return;var o=w.rlRecv;
  var f=function(m){try{var R=w.eval('RL');if(m&&m.v===1&&m.t==='ping'&&m.from==='send'&&R.role==='recv'&&!R.solo){var k='ckpong'+m.ts;if(!R.seen.has(k)){R.seen.add(k);w.rlPost({v:1,t:'pong',ts:Date.now(),echo:m.ts,from:'recv'}).catch(function(){})}}}catch(e){}
   return o.apply(this,arguments)};f.__ck=1;w.rlRecv=f}catch(e){}}
-setInterval(function(){hookBench();hookRecv()},1000);
+function ensureBench(){try{if(typeof BENCH_FR!=='undefined'&&!BENCH_FR&&typeof BENCH_SRC==='string'){var f=document.createElement('iframe');f.title='Test Bench (พื้นหลัง)';f.setAttribute('allow','fullscreen; camera');f.style.cssText='width:100%;height:calc(100vh - 16px);min-height:760px;border:1px solid var(--bd);border-radius:16px;display:none;background:transparent';f.srcdoc=BENCH_SRC;document.body.appendChild(f);BENCH_FR=f}}catch(e){}}
+setInterval(function(){try{if(ui.tab==='cks')ensureBench()}catch(e){}hookBench();hookRecv();try{if(ui.tab==='cks'&&!cu.ready&&bw()){cu.ready=1;soft()}}catch(e){}},1000);
 var linkT=0,chkId=0;
 function hint(m){m=String(m||'');if(/token/i.test(m))return'token (รหัสผ่านสคริปต์) ไม่ตรงกับในสคริปต์ → ตั้งให้เหมือนคอมที่ “⚙ ตั้งลิงก์ Google” ด้านล่าง';if(/รุ่นเก่า/.test(m))return'Apps Script ยังเป็นรุ่นเก่า → ต้อง Deploy สคริปต์รุ่นใหม่ (v9 ขึ้นไป)';if(/JSON/.test(m))return'ลิงก์ผิด หรือสคริปต์ยังไม่ตั้ง “ผู้มีสิทธิ์เข้าถึง = ทุกคน”';if(/fetch|network|ตอบช้า|ถูกบล็อก|AbortError/i.test(m))return'ติดต่อ Google ไม่ได้ → เช็คอินเทอร์เน็ต ลองสลับ Wi-Fi ↔ 4G/5G';return''}
 function chkSet(i,st,tx,h){cu.chk=cu.chk||[{},{},{}];cu.chk[i]={st:st,tx:tx,h:h||''};rd()}
@@ -3318,7 +3319,7 @@ function gsSetBox(){return'<details class="ck-set"><summary>⚙ ตั้งล�
 function sentBox(){var w=bw(),a=[];try{a=w?w.eval('SENT').slice(0,5):[]}catch(e){}
  return'<div id="ck-sentbox">'+(a.length?a.map(function(x){var r=x.r||{},t=new Date(x.t);return'<div class="ck-sn '+(x.ok===true?'ok':x.ok===false?'bad':'')+'"><b>'+esc(r.id||'')+'</b><span>'+pad(t.getHours())+':'+pad(t.getMinutes())+':'+pad(t.getSeconds())+'</span><em>'+(x.ok===true?'✔ ส่งขึ้นจอคอมแล้ว':x.ok===false?'✖ ส่งไม่สำเร็จ'+(x.info?' · '+esc(x.info):''):'… กำลังส่ง'+(x.info?' · '+esc(x.info):''))+'</em></div>'}).join(''):'<p class="ck-mu">ยังไม่มีการส่ง — แตะมือถือที่บอร์ดได้เลย</p>')+'</div>'}
 function pairHtml(){var w=bw(),R=rl();autoChk();
- if(!R)return'<div class="ck-card ck-pair"><h3>📡 เชื่อมมือถือ ↔ คอม</h3><p class="ck-mu">กำลังโหลด Test Bench… ถ้ายังไม่ขึ้น ให้เปิดแท็บ “Test Bench” หนึ่งครั้งแล้วกลับมา</p></div>';
+ if(!R)return'<div class="ck-card ck-pair"><h3>📡 เชื่อมมือถือ ↔ คอม</h3><p class="ck-mu">กำลังเตรียมระบบเชื่อมต่อ… (ประมาณ 2–5 วินาที หน้าจะอัปเดตเอง)</p></div>';
  var md=curMode(),T=[['recv','💻','ใช้คอม','กรอกเช็คชีตบนคอม · มือถือเป็นตัวอ่านบอร์ด'],['send','📱','มือถือ = ตัวอ่าน','แตะบอร์ดด้วยมือถือ → ส่งขึ้นจอคอม'],['solo','📲','มือถือเครื่องเดียว','อ่าน + กรอก + พิมพ์ PDF/Excel บนมือถือ']],st='';
  try{st=w.rlText()}catch(e){}
  var h='<div class="ck-card ck-pair"><div class="ck-top"><h3>📡 เชื่อมมือถือ ↔ คอม</h3><small class="ck-st">'+esc(st)+'</small></div><div class="ck-modes">'+T.map(function(t){return'<button type="button" class="ck-mode'+(md===t[0]?' on':'')+'" data-ck="mode" data-v="'+t[0]+'"><i>'+t[1]+'</i><b>'+t[2]+'</b><small>'+t[3]+'</small></button>'}).join('')+'</div>';
