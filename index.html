@@ -877,7 +877,7 @@ const TRK_SL=[['น้ำที่ 1','ไหลต่ำ','#22d3ee'],['น้�
 const TRK_RC=['R100','R160','R200','R400'],TRK_REG='ลงทะเบียน (รอทดสอบ)',TRK_SHIP=[TRK_REG,'ผ่านทดสอบ','พร้อมส่งมอบ','ส่งมอบแล้ว','ติดตั้งแล้ว','ส่งซ่อม/ทดสอบซ้ำ'],TRK_PEND='รอระบุ',TRK_KC=['#22d3ee','#fbbf24','#a78bfa','#f472b6','#34d399','#fb923c'];
 const GS_DEFAULT={url:'https://script.google.com/macros/s/AKfycbxo0sEfBznbnavl_FyT_4zXVG_E6H3UTmERlf9NddMFa1wRtdKYYQl951bk46b0Dr_k/exec',token:'1234'};   // ลิงก์ Web App + Token เริ่มต้น (แก้ได้ที่นี่ หรือที่การ์ด ☁️ ในแท็บ 📇)
 function ensureCfg(){DB.trkCfg=DB.trkCfg||{url:'',token:'',last:''};if(!DB.trkCfg.url){DB.trkCfg.url=GS_DEFAULT.url;DB.trkCfg.token=GS_DEFAULT.token;save()}}
-const GS_CODE=`var VER = 13;            // เลขเวอร์ชันสคริปต์ (แอปใช้ตรวจว่า Deploy โค้ดใหม่แล้ว)
+const GS_CODE=`var VER = 14;            // เลขเวอร์ชันสคริปต์ (แอปใช้ตรวจว่า Deploy โค้ดใหม่แล้ว)
 var TOKEN = '1234';     // ต้องตรงกับ Token ในแอป (แนะนำให้เปลี่ยนเป็นรหัสที่เดายาก)
 var BASE = 'Meters';    // ชีตชุดแรกชื่อ Meters เต็มแล้วสร้าง Meters2, Meters3, ... ให้เอง
 var CAP = 20000;        // จำนวนแถวข้อมูลสูงสุดต่อ 1 ชีต (ชีตละ ~1.3 ล้านเซลล์ เปิด/อ่านยังเร็ว)
@@ -1299,6 +1299,21 @@ function fput_(b) {
   }
   return {ok: true, saved: add.length, updated: upd, ver: VER};
 }
+// fget: อ่านเช็คชีตโรงงาน (ใหม่ล่าสุดก่อน) ใช้ในหน้า ค้นหา · ดูข้อมูลที่ส่งแล้ว
+function fget_(p) {
+  var list = shards_('f'), q = String(p.q || '').toLowerCase(), lim = Math.min(+p.limit || 300, 1000), out = [], total = 0, si, i, j;
+  for (si = list.length - 1; si >= 0; si--) {
+    var x = list[si], n = rowsOf_(x); if (n < 1) continue;
+    var v = x.sh.getRange(2, 1, n, x.h.length).getValues();
+    for (i = n - 1; i >= 0; i--) {
+      var o = {}; for (j = 0; j < x.h.length; j++) o[x.h[j]] = String(v[i][j]);
+      if (q && (o.id + ' ' + o.uid + ' ' + o.lot + ' ' + o.inspector + ' ' + o.sheet).toLowerCase().indexOf(q) < 0) continue;
+      total++;
+      if (out.length < lim) out.push(o);
+    }
+  }
+  return {ok: true, ver: VER, total: total, items: out};
+}
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.token !== TOKEN) return out_({error: 'token ไม่ถูกต้อง'});
@@ -1309,6 +1324,7 @@ function doGet(e) {
   if (p.action === 'audits') return out_(auditq_(p));
   if (p.action === 'cget') return out_(cget_(p));
   if (p.action === 'cimg') return out_(cimg_(p));
+  if (p.action === 'fget') return out_(fget_(p));
   return out_(list_(p));
 }`;
 /* ----- วันที่ / Lot : ซ่อมค่าที่ Google Sheet แปลงเป็นวันที่เอง ----- */
@@ -3361,7 +3377,7 @@ function inner(){var s=sheet(),n=s.rows.length;if(cu.row>=n)cu.row=n-1;if(cu.row
  var cn=num(r.cur),bn=num(r.bat);
  h+='<div class="ck-g2"><label class="ck-fl '+(cn==null?'':cn<D.opt.curMax?'okv':'badv')+'"><span>กระแส Mainboard (µA) <em>ต้อง &lt; '+D.opt.curMax+' µA</em></span><input data-ck="in" data-f="cur" value="'+esc(r.cur)+'" inputmode="decimal" placeholder="กรอกตัวเลขที่วัดได้" autocomplete="off"><small>'+(cn==null?'':cn<D.opt.curMax?'✔ ผ่านเกณฑ์':'✖ เกินเกณฑ์')+'</small></label>'
  +'<label class="ck-fl '+(bn==null?'':bn>D.opt.batMin?'okv':'badv')+'"><span>แบตเตอรี่ (V) <em>ต้อง &gt; '+D.opt.batMin.toFixed(2)+' V</em></span><input data-ck="in" data-f="bat" value="'+esc(r.bat)+'" inputmode="decimal" placeholder="กรอก หรือรับจากบอร์ด" autocomplete="off"><small>'+(bn==null?'':bn>D.opt.batMin?'✔ ผ่านเกณฑ์':'✖ ต่ำกว่าเกณฑ์')+'</small></label></div>';
- var PF=[['pass','✔ ผ่าน','g'],['fail','✖ ไม่ผ่าน','r']],bx=benchOf(r.id);
+ var PF=[['pass','✔ ผ่าน','g'],['fail','✖ ไม่ผ่าน','r'],['','⏳ ยังไม่ตรวจ','p']],bx=benchOf(r.id);
  h+='<div class="ck-chk">'+[['nfc','NFC','อ่าน/เขียนได้ปกติ'],['lcd','LCD All digit','ติดครบทุกหลัก'],['visual','Visual (กายภาพ)','ตัวถัง · ซีล · รอยขีดข่วน'],['ip68','IP68 ถ้วยทองแดง','ประกอบเข้าถ้วยแน่น ไม่มีรอยรั่ว']].map(function(k){return'<div class="ck-ci"><div><b>'+k[1]+'</b><small>'+k[2]+'</small></div>'+seg(k[0],r[k[0]],PF)+'</div>'}).join('')
  +'<div class="ck-ci"><div><b>Flow Test</b><small>'+(r.flow==='skip'?'ข้ามในขั้นตอนนี้ (ทดสอบที่แท่นภายหลัง)':bx?'ผลจากแท่นทดสอบ: '+(bx.status==='pass'?'✔ ผ่านทุกอัตราไหล':bx.status==='fail'?'✖ ไม่ผ่าน (สูงสุด '+bx.worst+'%)':'ยังทดสอบไม่ครบ '+(bx.tested||0)+'/'+(bx.planned||0)):'ยังไม่พบผลของ ID นี้ในแท่นทดสอบ')+'</small></div>'+seg('flow',r.flow,[['skip','ข้าม','s'],['bench','ตามแท่นทดสอบ','b']])+'</div></div>';
  h+='<label class="ck-fl"><span>Remark (หมายเหตุ)</span><input data-ck="in" data-f="remark" value="'+esc(r.remark)+'" placeholder="เช่น LCD หลักที่ 3 ไม่ติด / เปลี่ยนบอร์ดแล้ว"></label>';
@@ -3372,7 +3388,7 @@ function inner(){var s=sheet(),n=s.rows.length;if(cu.row>=n)cu.row=n-1;if(cu.row
  +s.rows.map(function(q,i){var z=ev(q),cn2=num(q.cur),bn2=num(q.bat);return'<tr data-ck="row" data-i="'+i+'" class="'+(i===cu.row?'sel':'')+'"><td>'+(i+1)+'</td><td class="m">'+esc(q.uid)+'</td><td class="m"><b>'+esc(q.id)+'</b></td><td>'+esc(q.fw)+'</td><td class="'+(cn2==null?'':cn2<D.opt.curMax?'tg':'tr')+'">'+esc(q.cur)+'</td><td class="'+(bn2==null?'':bn2>D.opt.batMin?'tg':'tr')+'">'+esc(q.bat)+'</td><td>'+chip(q.nfc)+'</td><td>'+chip(q.lcd)+'</td><td>'+chip(z.flow==='skip'?'skip':z.flow)+'</td><td>'+chip(q.visual)+'</td><td>'+chip(q.ip68)+'</td><td>'+(isEmpty(q)?'':fchip(z))+'</td><td class="rm">'+esc(q.remark)+'</td></tr>'}).join('')+'</tbody></table></div></div>';
  /* พิมพ์ / ส่ง */
  var sent=s.sent||{};
- h+=sendPanel(s);
+ h+=sendPanel(s)+viewPanel();
  return h+'</div>'}
 function lots(){var a=[];D.sheets.forEach(function(s){if(s.lot&&a.indexOf(s.lot)<0)a.push(s.lot)});try{var l=bench().list();l.forEach(function(x){if(x.lot&&a.indexOf(x.lot)<0)a.push(x.lot)})}catch(e){}return a}
 function vCks(){sheet();return'<div id="ck-root">'+inner()+'</div>'}
@@ -3445,13 +3461,14 @@ function fname(s,ext){return'FactoryFinalTest_'+(String(s.lot||'lot').replace(/[
 /* ===== ส่งเก็บ v2: สถานะรายปลายทาง · วิธีแก้ · ไฟล์สำรอง · ประวัติแก้ไข ===== */
 function rx(r){if(!r.h)r.h=[];if(!r.ss)r.ss={};if(!r.se)r.se={};return r}
 function rowSig(r){return[r.uid,r.id,r.fw,r.cur,r.bat,r.nfc,r.lcd,r.flow,r.visual,r.ip68,r.remark,(r.h||[]).length,(r.h||[]).map(function(x){return x.why||''}).join('~')].join('|')}
-function hText(q){return(q.h||[]).map(function(x){return hhm(x.t)+' '+(x.by||(x.auto?'อัตโนมัติ':'-'))+': '+(FN[x.f]||x.f)+' '+fv(x.f,x.o)+' → '+fv(x.f,x.n)+(x.why?' ('+x.why+')':'')}).join('\n').slice(0,20000)}
-function hArr(q){return(q.h||[]).map(function(x){return{at:new Date(x.t).toISOString(),by:x.by||(x.auto?'auto':''),field:FN[x.f]||x.f,before:fv(x.f,x.o),after:fv(x.f,x.n),reason:x.why||'',auto:x.auto?1:0,afterSent:x.sent?1:0}})}
+function hText(q){return(q.h||[]).map(function(x){return hhm(x.t)+' '+(x.by||(x.auto?'อัตโนมัติ':'-'))+': '+(FN[x.f]||x.f)+' '+(x.f==='sendinc'?x.n:fv(x.f,x.o)+' → '+fv(x.f,x.n))+(x.why?' ('+x.why+')':'')}).join('\n').slice(0,20000)}
+function hArr(q){return(q.h||[]).map(function(x){return{at:new Date(x.t).toISOString(),by:x.by||(x.auto?'auto':''),field:FN[x.f]||x.f,before:x.f==='sendinc'?'':fv(x.f,x.o),after:x.f==='sendinc'?x.n:fv(x.f,x.n),reason:x.why||'',auto:x.auto?1:0,afterSent:x.sent?1:0}})}
+function PEND(q,i){var a=[['nfc','NFC'],['lcd','LCD'],['visual','Visual'],['ip68','IP68']].filter(function(k){return q[k[0]]!=='pass'&&q[k[0]]!=='fail'}).map(function(k){return k[1]});if(q.flow!=='skip'&&flowOf(q)===null)a.push('Flow');return a.length?'<span class="sp-pend">⏳ '+a.join(' · ')+'</span> <button class="ck-b" data-ck="row" data-i="'+i+'">ไปตรวจ</button>':'<span class="sp-mut">ครบ</span>'}
 function dState(r,d){rx(r);if(r.se[d])return'err';var x=r.ss[d];if(!x)return'none';return x.sig===rowSig(r)?'ok':'stale'}
 function dRows(s,d){var a=[];s.rows.forEach(function(q,i){if(d==='aws'?q.id:!isEmpty(q))a.push(i)});return a}
 function pendIdx(s,d){return dRows(s,d).filter(function(i){return dState(s.rows[i],d)!=='ok'})}
 function ce(){if(!cu.xerr)cu.xerr={};if(!cu.xt)cu.xt={};if(!cu.xdc)cu.xdc={};if(!cu.xo)cu.xo={};return cu}
-var FN={uid:'UID',id:'Meter ID',fw:'Firmware',cur:'กระแส Mainboard (µA)',bat:'แบตเตอรี่ (V)',nfc:'NFC',lcd:'LCD',visual:'Visual',ip68:'IP68',flow:'Flow Test',remark:'Remark',final:'ผลสุดท้าย'};
+var FN={sendinc:'ส่งทั้งที่ตรวจไม่ครบ',uid:'UID',id:'Meter ID',fw:'Firmware',cur:'กระแส Mainboard (µA)',bat:'แบตเตอรี่ (V)',nfc:'NFC',lcd:'LCD',visual:'Visual',ip68:'IP68',flow:'Flow Test',remark:'Remark',final:'ผลสุดท้าย'};
 var LVN={pass:'PASS',fail:'FAIL',miss:'กำลังตรวจ'};
 function fv(f,v){if(f==='final')return LVN[v]||String(v);if(v===''||v==null)return'ว่าง';if(v==='pass')return'ผ่าน';if(v==='fail')return'ไม่ผ่าน';if(v==='skip')return'ข้าม';if(v==='bench')return'ตามแท่นทดสอบ';return String(v)}
 function logEdit(r,f,o,n){rx(r);if(String(o)===String(n))return;var sent=!!(r.ss.gs||r.ss.aws);if((o===''||o==null)&&!sent)return;
@@ -3460,13 +3477,13 @@ function logEdit(r,f,o,n){rx(r);if(String(o)===String(n))return;var sent=!!(r.ss
 function snapIn(f){var r=sheet().rows[cu.row];if(!r)return;var key=cu.row+':'+f;if(!cu.xs||cu.xs.key!==key)cu.xs={key:key,r:r,f:f,o:r[f]}}
 function snapCommit(){var sn=cu.xs;cu.xs=null;if(!sn)return;logEdit(sn.r,sn.f,sn.o,sn.r[sn.f]);var p=document.querySelector('#ck-root .ck-card.sp');if(p){var tmp=document.createElement('div');tmp.innerHTML=sendPanel(sheet());var n=tmp.firstChild;if(n)p.replaceWith(n)}}
 function hhm(t){try{return new Date(t).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
-function fchip(z){return z.lv==='pass'?chipS('ok','PASS'):z.lv==='fail'?chipS('bd','FAIL'):chipS('gr','กำลังตรวจ')}
+function fchip2(z){return z.lv==='pass'?chipS('ok','PASS'):z.lv==='fail'?chipS('bd','FAIL'):chipS('gr','กำลังตรวจ')}
 function chipS(c,t){return'<span class="sp-chip '+c+'">'+t+'</span>'}
 function stChip(st){return st==='ok'?chipS('ok','✔ ส่งแล้ว'):st==='stale'?chipS('wr','⚠ แก้หลังส่ง'):st==='err'?chipS('bd','✖ ส่งไม่ผ่าน'):chipS('gr','ยังไม่ส่ง')}
 function cfgState(d){try{if(d==='gs'){var c=window.smcvGsCfg();return!!(c&&c.url)}var a=(JSON.parse(localStorage.getItem('smcv.dest')||'{}')||{}).aws||{};return!!(a.url&&a.key)}catch(e){return false}}
 function errKind(d,m){m=String(m||'');if(/รุ่นเก่า/.test(m))return'old';if(/ยังไม่ได้ตั้ง/.test(m))return'nocfg';if(/คีย์|key|HTTP 40[13]|Forbidden|Token/i.test(m))return'key';if(/Failed to fetch|เข้าลิงก์|network|เครือข่าย|เชื่อมต่อไม่ได้/i.test(m))return'net';return'other'}
 function guide(d,k){
- var G={gs:{old:['กดปุ่ม <b>คัดลอกสคริปต์ใหม่</b> ด้านล่าง','เปิด Google Apps Script วางทับโค้ดเดิม แล้วกด Deploy › เวอร์ชันใหม่','กลับมากด <b>ทดสอบการเชื่อมต่อ</b> ต้องขึ้น v13 แล้วกดส่งอีกครั้ง'],
+ var G={gs:{old:['กดปุ่ม <b>คัดลอกสคริปต์ใหม่</b> ด้านล่าง','เปิด Google Apps Script วางทับโค้ดเดิม แล้วกด Deploy › เวอร์ชันใหม่','กลับมากด <b>ทดสอบการเชื่อมต่อ</b> ต้องขึ้น v14 แล้วกดส่งอีกครั้ง'],
   nocfg:['กด <b>ตั้งค่า</b> ใส่ลิงก์ Web App และ Token ของสคริปต์ แล้วกดบันทึก','กด <b>ทดสอบการเชื่อมต่อ</b>','ขึ้นพร้อมใช้แล้วกดส่งอีกครั้ง'],
   key:['Token ในแอปต้องตรงกับค่า TOKEN ในสคริปต์ — กด <b>ตั้งค่า</b> แก้แล้วบันทึก','กด <b>ทดสอบการเชื่อมต่อ</b> แล้วส่งอีกครั้ง'],
   net:['ตรวจอินเทอร์เน็ตหรือสัญญาณ','ตรวจว่า Deploy ตั้ง “ผู้มีสิทธิ์เข้าถึง” เป็น “ทุกคน”','ลองกด <b>ทดสอบการเชื่อมต่อ</b> หรือโหลดไฟล์ Excel สำรองไว้ก่อน'],
@@ -3494,14 +3511,16 @@ function sendPanel(s){ce();var both=0,seen={};['gs','aws'].forEach(function(d){p
  var h='<div class="ck-card sp"><h3>④ ส่งเก็บ · พิมพ์ · ไฟล์สำรอง <small>ส่งแล้วระบบจดสถานะรายบอร์ดให้</small></h3>';
  if(cu.out)h+='<div class="ck-msg '+(cu.outk||'')+'" style="margin-top:10px">'+esc(cu.out)+'</div>';
  h+='<div class="sp-top"><button class="ck-big" data-ck="sendboth"'+(cu.busy?' disabled':'')+'>ส่งทั้ง 2 ที่ · เฉพาะที่ยังไม่ส่งหรือแก้หลังส่ง ('+both+' ตัว)</button></div>';
+ var pn=s.rows.filter(function(q){return!isEmpty(q)&&ev(q).lv==='miss'}).length;if(pn)h+='<div class="sp-note">⏳ มี <b>'+pn+'</b> บอร์ดที่ยังตรวจไม่ครบ — ส่งได้เลย ผลจะเป็น “กำลังตรวจ” เมื่อกลับมากาครบแล้วกดส่งอีกครั้ง ระบบจะอัปเดตแถวเดิมให้</div>';
+ h+=guardBox(s);
  h+='<div class="sp-two">'+dcard('gs',s)+dcard('aws',s)+'</div>';
  h+='<div class="sp-file"><b>ส่งไม่ได้ตอนนี้ ใช้ไฟล์แทนได้ ข้อมูลไม่หาย</b><div class="sp-btns"><button class="ck-b p" data-ck="xlsxd">⬇ โหลด Excel ข้อมูลส่งเข้าระบบ</button><label class="ck-b" style="cursor:pointer">⬆ นำเข้าไฟล์ (.xlsx / .json) แล้วส่งซ้ำ<input id="ck-imp" data-ck="imp" type="file" accept=".xlsx,.json" hidden></label><button class="ck-b" data-ck="pv">🖨 พรีวิว / PDF (A4)</button><button class="ck-b" data-ck="xlsx">⬇ Excel ฟอร์ม A4</button><button class="ck-b" data-ck="json">💾 สำรอง JSON</button></div><small>ไฟล์ Excel มี 2 แผ่น: Checksheet (ข้อมูลทุกบอร์ด) และ History (ประวัติการแก้ไข) · นำเข้าแล้วกดส่งเฉพาะที่ยังไม่ส่งได้เลย</small></div>';
- h+='<div class="sp-sec">สถานะรายบอร์ด</div><div class="sp-tw"><table class="sp-t"><thead><tr><th>บอร์ด</th><th>Meter ID</th><th>ผล</th><th>Google Sheet</th><th>AWS</th><th>แก้ไข</th></tr></thead><tbody>'
+ h+='<div class="sp-sec">สถานะรายบอร์ด</div><div class="sp-tw"><table class="sp-t"><thead><tr><th>บอร์ด</th><th>Meter ID</th><th>ผล</th><th>ค้างตรวจ</th><th>Google Sheet</th><th>AWS</th><th>แก้ไข</th></tr></thead><tbody>'
  +s.rows.map(function(q,i){if(isEmpty(q))return'';rx(q);var z=ev(q),a=dState(q,'gs'),b=dState(q,'aws'),stale=(a==='stale'||b==='stale');
-  return'<tr class="'+(stale?'sp-stale':'')+(cu.xh===i?' sel':'')+'"><td>'+(i+1)+'</td><td class="m"><b>'+esc(q.id)+'</b></td><td>'+fchip(z)+'</td><td>'+stChip(a)+'</td><td>'+(q.id?stChip(b):chipS('gr','ไม่มี ID'))+'</td><td>'+(q.h.length?'<button class="ck-b" data-ck="hist" data-i="'+i+'">'+q.h.length+' รายการ · ดู</button>':'<span class="sp-mut">ไม่มี</span>')+'</td></tr>'}).join('')+'</tbody></table></div>';
+  return'<tr class="'+(stale?'sp-stale':'')+(cu.xh===i?' sel':'')+'"><td>'+(i+1)+'</td><td class="m"><b>'+esc(q.id)+'</b></td><td>'+fchip2(z)+'</td><td>'+PEND(q,i)+'</td><td>'+stChip(a)+'</td><td>'+(q.id?stChip(b):chipS('gr','ไม่มี ID'))+'</td><td>'+(q.h.length?'<button class="ck-b" data-ck="hist" data-i="'+i+'">'+q.h.length+' รายการ · ดู</button>':'<span class="sp-mut">ไม่มี</span>')+'</td></tr>'}).join('')+'</tbody></table></div>';
  if(cu.xh!=null&&cu.xh>=0&&s.rows[cu.xh]){var r=rx(s.rows[cu.xh]);
   h+='<div class="sp-hist"><div class="sp-hh"><b>ประวัติการแก้ไข · บอร์ด '+(cu.xh+1)+' · '+esc(r.id||'-')+'</b><button class="ck-b" data-ck="histx">✕ ปิด</button></div>'
-  +(r.h.length?r.h.slice().map(function(x,j){return{x:x,j:j}}).reverse().map(function(o){var x=o.x;return'<div class="sp-he"><div class="sp-ht">'+hhm(x.t)+'<br><small>'+esc(x.by||(x.auto?'อัตโนมัติ':'-'))+'</small></div><div class="sp-hb"><b>'+esc(FN[x.f]||x.f)+'</b> <span class="sp-o">'+esc(fv(x.f,x.o))+'</span> → <span class="sp-n">'+esc(fv(x.f,x.n))+'</span>'+(x.sent&&!x.auto?' '+chipS('wr','แก้หลังส่ง'):'')+(x.auto?'<small>เปลี่ยนอัตโนมัติจากค่าที่แก้</small>':'<input class="sp-why" data-ck="hwhy" data-i="'+cu.xh+'" data-j="'+o.j+'" value="'+esc(x.why||'')+'" placeholder="เหตุผล (ไม่บังคับ) เช่น วัดซ้ำ ปลายโพรบหลวม">')+'</div></div>'}).join(''):'<div class="sp-mut" style="padding:8px">ยังไม่มีการแก้ไข</div>')+'</div>'}
+  +(r.h.length?r.h.slice().map(function(x,j){return{x:x,j:j}}).reverse().map(function(o){var x=o.x;return'<div class="sp-he"><div class="sp-ht">'+hhm(x.t)+'<br><small>'+esc(x.by||(x.auto?'อัตโนมัติ':'-'))+'</small></div><div class="sp-hb"><b>'+esc(FN[x.f]||x.f)+'</b> '+(x.f==='sendinc'?'<span class="sp-n">'+esc(x.n)+'</span>':'<span class="sp-o">'+esc(fv(x.f,x.o))+'</span> → <span class="sp-n">'+esc(fv(x.f,x.n))+'</span>')+(x.sent&&!x.auto?' '+chipS('wr',(x.o===''||x.o==null)?'เติมหลังส่ง':'แก้หลังส่ง'):'')+(x.auto?'<small>เปลี่ยนอัตโนมัติจากค่าที่แก้</small>':'<input class="sp-why" data-ck="hwhy" data-i="'+cu.xh+'" data-j="'+o.j+'" value="'+esc(x.why||'')+'" placeholder="เหตุผล (ไม่บังคับ) เช่น วัดซ้ำ ปลายโพรบหลวม">')+'</div></div>'}).join(''):'<div class="sp-mut" style="padding:8px">ยังไม่มีการแก้ไข</div>')+'</div>'}
  h+='<details class="ck-more"><summary>ตั้งค่าเกณฑ์ผ่าน/ไม่ผ่าน</summary><div class="ck-g2"><label class="ck-fl"><span>กระแส Mainboard ต้องน้อยกว่า (µA)</span><input data-ck="opt" data-f="curMax" value="'+D.opt.curMax+'" inputmode="decimal"></label><label class="ck-fl"><span>แบตเตอรี่ต้องมากกว่า (V)</span><input data-ck="opt" data-f="batMin" value="'+D.opt.batMin+'" inputmode="decimal"></label></div></details></div>';
  return h}
 /* ---- ข้อมูลส่งออก ---- */
@@ -3530,12 +3549,12 @@ function gsSend(mode){ce();var s=sheet(),all=dRows(s,'gs'),idx=mode==='all'?all:
  var c=null;try{c=window.smcvGsCfg()}catch(e){}if(!c||!c.url)return Promise.resolve(dfail('gs',idx,'ยังไม่ได้ตั้งลิงก์ Google Sheet — กด “ตั้งค่า” ในการ์ด Google Sheet'));
  cu.busy='gs';out('Google Sheet: กำลังตรวจสคริปต์…');
  var rows=idx.map(function(i){var q=s.rows[i],z=ev(q);return{fid:s.id+'#'+(i+1),ts:Date.now(),lot:s.lot,date:s.date,inspector:s.inspector,shift:s.shift,sheet:s.id,no:i+1,uid:q.uid,id:q.id,fw:q.fw,curUa:q.cur,batV:q.bat,nfc:q.nfc,lcd:q.lcd,flow:q.flow==='skip'?'skip':(z.flow||''),visual:q.visual,ip68:q.ip68,final:z.lv==='pass'?'pass':z.lv==='fail'?'fail':'incomplete',remark:q.remark,editCount:(q.h||[]).length,history:hText(q)}});
- return gsCall(c,{action:'stats'}).then(function(j){if(!(j&&j.ver>=13))throw new Error('สคริปต์ Google ยังเป็นรุ่นเก่า (v'+(j&&j.ver||'?')+') ต้องเป็น v13');
+ return gsCall(c,{action:'stats'}).then(function(j){if(!(j&&j.ver>=14))throw new Error('สคริปต์ Google ยังเป็นรุ่นเก่า (v'+(j&&j.ver||'?')+') ต้องเป็น v14');
   return gsCall(c,null,{action:'fput',rows:rows})}).then(function(j){if(!j||j.error)throw new Error((j&&j.error)||'ส่งไม่สำเร็จ');dok('gs',idx,rows.length);out('✅ ส่ง Google Sheet แล้ว · เพิ่มใหม่ '+(j.saved||0)+' · อัปเดต '+(j.updated||0)+' แถว','ok');say('📗 ส่ง Google Sheet '+rows.length+' แถว');return true})
  .catch(function(e){return dfail('gs',idx,e)})}
 function testDest(d){ce();cu.xt[d]={msg:'กำลังทดสอบ…',k:''};soft();
  if(d==='gs'){var c=null;try{c=window.smcvGsCfg()}catch(e){}if(!c||!c.url){cu.xt.gs={msg:'ยังไม่ได้ตั้งลิงก์ Google Sheet',k:'bd'};cu.xerr.gs={msg:'ยังไม่ได้ตั้งลิงก์ Google Sheet',kind:'nocfg'};return soft()}
-  return gsCall(c,{action:'stats'}).then(function(j){var v=j&&j.ver;if(v>=13){cu.xt.gs={msg:'เชื่อมต่อได้ · สคริปต์ v'+v+' พร้อมใช้',k:'ok'};cu.xerr.gs=null}else{cu.xt.gs={msg:'เชื่อมต่อได้ แต่สคริปต์เป็น v'+(v||'?')+' ต้องเป็น v13',k:'bd'};cu.xerr.gs={msg:'สคริปต์ Google ยังเป็นรุ่นเก่า (v'+(v||'?')+') ต้องเป็น v13',kind:'old'}}soft()}).catch(function(e){cu.xt.gs={msg:'เชื่อมต่อไม่ได้: '+(e&&e.message||e),k:'bd'};cu.xerr.gs={msg:String(e&&e.message||e),hint:e&&e.hint?String(e.hint):'',kind:errKind('gs',e&&e.message)};soft()})}
+  return gsCall(c,{action:'stats'}).then(function(j){var v=j&&j.ver;if(v>=14){cu.xt.gs={msg:'เชื่อมต่อได้ · สคริปต์ v'+v+' พร้อมใช้',k:'ok'};cu.xerr.gs=null}else{cu.xt.gs={msg:'เชื่อมต่อได้ แต่สคริปต์เป็น v'+(v||'?')+' ต้องเป็น v14',k:'bd'};cu.xerr.gs={msg:'สคริปต์ Google ยังเป็นรุ่นเก่า (v'+(v||'?')+') ต้องเป็น v14',kind:'old'}}soft()}).catch(function(e){cu.xt.gs={msg:'เชื่อมต่อไม่ได้: '+(e&&e.message||e),k:'bd'};cu.xerr.gs={msg:String(e&&e.message||e),hint:e&&e.hint?String(e.hint):'',kind:errKind('gs',e&&e.message)};soft()})}
  var a={};try{a=(JSON.parse(localStorage.getItem('smcv.dest')||'{}')||{}).aws||{}}catch(e){}
  if(!a.url||!a.key){cu.xt.aws={msg:'ยังไม่ได้ตั้งค่า AWS',k:'bd'};cu.xerr.aws={msg:'ยังไม่ได้ตั้งค่า AWS',kind:'nocfg'};return soft()}
  return fetch(String(a.url).replace(/\/+$/,'')+'/health',{headers:{'x-api-key':a.key}}).then(function(r){return r.json().catch(function(){return{}})}).then(function(j){
@@ -3579,6 +3598,56 @@ function importFile(f){ce();if(!f)return;var nm=String(f.name||'').toLowerCase()
     hs.forEach(function(h){if(String(h.MeterID)===r.id&&r.id){var rv={'ว่าง':'','ผ่าน':'pass','ไม่ผ่าน':'fail'},ky=null;for(var k in FN)if(FN[k]===h.Field)ky=k;if(ky)r.h.push({t:Date.parse(h.Time)||Date.now(),by:String(h.By||''),f:ky,o:ky==='final'?h.Before:h.Before,n:h.After,why:String(h.Reason||''),auto:ky==='final'?1:0})}});return r});
    put(ns)}).catch(function(e){say('⚠ '+(e&&e.message||e),6000)})};rd.readAsArrayBuffer(f)}
 
+function incIdx(s,k){var all=/all$/.test(k),ds=k==='sendboth'?['gs','aws']:[k.replace(/all$/,'')],seen={};ds.forEach(function(d){(all?dRows(s,d):pendIdx(s,d)).forEach(function(i){seen[i]=1})});return Object.keys(seen).map(Number).filter(function(i){var q=s.rows[i];return ev(q).lv==='miss'&&rx(q).pr!==ev(q).miss.join(',')})}
+function guardSend(k){ce();var s=sheet(),inc=incIdx(s,k);if(!inc.length){cu.xg=null;return runSend(k)}cu.xg={run:k,rows:inc,why:''};soft();setTimeout(function(){var el=document.querySelector('.sp-guard');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'center'})},50)}
+function runSend(k){return k==='sendboth'?sendBoth():k==='aws'?awsSend():k==='awsall'?awsSend('all'):k==='gs'?gsSend():gsSend('all')}
+function confirmSend(){ce();var g=cu.xg;if(!g||String(g.why||'').trim().length<3)return say('พิมพ์เหตุผลก่อน (อย่างน้อย 3 ตัวอักษร)');var s=sheet(),t=Date.now(),w=String(g.why).trim();
+ g.rows.forEach(function(i){var q=rx(s.rows[i]),m=ev(q).miss;q.h.push({t:t,by:s.inspector||'',f:'sendinc',o:'',n:'ยังไม่ตรวจ: '+m.join(', '),why:w,sent:false});q.pr=m.join(',')});save();var k=g.run;cu.xg=null;runSend(k)}
+function guardBox(s){var g=cu.xg;if(!g)return'';var nm=g.rows.map(function(i){var q=s.rows[i];return'บอร์ด '+(i+1)+(q.id?' ('+esc(q.id)+')':'')+' ขาด: '+esc(ev(q).miss.join(', '))}),ch=['ส่งก่อน จะกลับมาตรวจภายหลัง','บอร์ดตัวอย่าง / ทดสอบระบบ','หัวข้อที่ขาดไม่จำเป็นสำหรับล็อตนี้','ลูกค้าต้องการข้อมูลก่อน'];
+ return'<div class="sp-guard"><b>⚠ มี '+g.rows.length+' บอร์ดที่ยังตรวจไม่ครบ ต้องการส่งขึ้นระบบจริงหรือไม่?</b><div class="sp-gl">'+nm.slice(0,8).map(function(x){return'<div>'+x+'</div>'}).join('')+(nm.length>8?'<div>… และอีก '+(nm.length-8)+' บอร์ด</div>':'')+'</div><label>เหตุผลที่ส่งทั้งที่ยังไม่ครบ (ต้องกรอก)<input data-ck="gwhy" data-f="gwhy" value="'+esc(g.why)+'" placeholder="พิมพ์เหตุผล หรือแตะตัวเลือกด้านล่าง" autocomplete="off"></label><div class="sp-btns">'+ch.map(function(c){return'<button class="ck-b" data-ck="gchip" data-v="'+esc(c)+'">'+esc(c)+'</button>'}).join('')+'</div><div class="sp-btns"><button class="ck-big a" data-ck="gok"'+(String(g.why).trim().length<3?' disabled':'')+'>ยืนยันส่ง</button><button class="ck-b" data-ck="gno">ยกเลิก ไปตรวจก่อน</button></div><small>เหตุผลจะถูกบันทึกในประวัติของบอร์ดและส่งไปกับข้อมูล (Google Sheet / AWS)</small></div>'}
+/* ===== ⑤ ค้นหา · ดูข้อมูลที่ส่งแล้ว ===== */
+function vst(){ce();if(!cu.xv)cu.xv={src:'aws',q:'',f:'all',rows:null,busy:false,err:null,sel:'',at:0};return cu.xv}
+function localRows(){var o=[];D.sheets.forEach(function(s){s.rows.forEach(function(q,i){if(isEmpty(q))return;rx(q);var z=ev(q);o.push({id:q.id,uid:q.uid,fw:q.fw,lot:s.lot,date:s.date,by:s.inspector,shift:s.shift,cur:q.cur,bat:q.bat,nfc:q.nfc,lcd:q.lcd,visual:q.visual,ip68:q.ip68,flow:q.flow==='skip'?'skip':(z.flow||''),final:z.lv==='pass'?'pass':z.lv==='fail'?'fail':'incomplete',remark:q.remark,at:s.created||'',ec:q.h.length,edits:hArr(q),sheet:s.id,no:i+1,local:1,miss:z.miss})})});return o}
+function awsN(r){r=r||{};var c=r.checks||{},f=r.flow||{};return{id:r.meterId,uid:r.uid,fw:r.firmware,lot:r.lot,date:r.productionDate,by:r.inspector,shift:r.shift,cur:r.currentUa,bat:r.batteryV,nfc:c.nfc,lcd:c.lcd,visual:c.visual,ip68:c.ip68,flow:f.mode==='skip'?'skip':f.result,final:r.final,remark:r.remark,at:r.at||'',ec:r.editCount||(r.edits||[]).length,edits:r.edits||[],miss:r.final==='incomplete'?(r.reasons||[]):[],sheet:r.sheetId,no:r.no}}
+function gsN(o){return{id:o.id,uid:o.uid,fw:o.fw,lot:o.lot,date:o.date,by:o.inspector,shift:o.shift,cur:o.curUa,bat:o.batV,nfc:o.nfc,lcd:o.lcd,visual:o.visual,ip68:o.ip68,flow:o.flow,final:o.final,remark:o.remark,at:o.ts&&isFinite(+o.ts)?new Date(+o.ts).toISOString():'',ec:+o.editCount||0,hist:o.history||'',sheet:o.sheet,no:o.no}}
+function vAll(){var V=vst();return V.src==='local'?localRows():(V.rows||[])}
+function vFilt(){var V=vst(),q=String(V.q||'').trim().toLowerCase();return vAll().filter(function(r){if(V.f==='edited'?!(r.ec>0):V.f!=='all'&&r.final!==V.f)return false;return!q||[r.id,r.uid,r.lot,r.by,r.sheet,r.remark,r.date].join(' ').toLowerCase().indexOf(q)>=0})}
+function vkey(r){return[r.id,r.sheet,r.no].join('|')}
+function vload(){var V=vst();if(V.src==='local'){soft();return}V.busy=true;V.err=null;soft();var p;
+ if(V.src==='aws'){var a={};try{a=(JSON.parse(localStorage.getItem('smcv.dest')||'{}')||{}).aws||{}}catch(e){}
+  if(!a.url||!a.key){V.busy=false;V.err={msg:'ยังไม่ได้ตั้งค่า AWS',kind:'nocfg'};return soft()}
+  p=fetch(String(a.url).replace(/\/+$/,'')+'/checksheets',{headers:{'x-api-key':a.key}}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));return(j.checksheets||[]).map(awsN).sort(function(x,y){return String(y.at).localeCompare(String(x.at))})})})}
+ else{var c=null;try{c=window.smcvGsCfg()}catch(e){}if(!c||!c.url){V.busy=false;V.err={msg:'ยังไม่ได้ตั้งลิงก์ Google Sheet',kind:'nocfg'};return soft()}
+  p=gsCall(c,{action:'fget',q:V.q||'',limit:'1000'}).then(function(j){if(!(j&&j.ver>=14))throw new Error('สคริปต์ Google ยังเป็นรุ่นเก่า (v'+(j&&j.ver||'?')+') ต้องเป็น v14');if(!j.items)throw new Error('สคริปต์ไม่ได้ส่งข้อมูลกลับมา');V.total=j.total;return j.items.map(gsN)})}
+ p.then(function(rows){V.rows=rows;V.at=Date.now();V.busy=false;V.err=null;V.sel='';soft()}).catch(function(e){V.busy=false;V.err={msg:String(e&&e.message||e),kind:errKind(V.src,e&&e.message)};soft()})}
+function vch(v){return v==='pass'?'<span class="sp-chip ok">✔ ผ่าน</span>':v==='fail'?'<span class="sp-chip bd">✖ ไม่ผ่าน</span>':v==='skip'?'<span class="sp-chip gr">ข้าม</span>':'<span class="sp-chip wr">⏳ ยังไม่ตรวจ</span>'}
+function vfin(v){return v==='pass'?'<span class="sp-chip ok">PASS</span>':v==='fail'?'<span class="sp-chip bd">FAIL</span>':'<span class="sp-chip wr">กำลังตรวจ</span>'}
+function vdate(t){return t?hhm(t):''}
+function vres(){var V=vst(),all=vAll(),fl=vFilt(),h='';
+ var cnt={all:all.length,pass:0,fail:0,incomplete:0,edited:0};all.forEach(function(r){if(cnt[r.final]!=null)cnt[r.final]++;if(r.ec>0)cnt.edited++});
+ if(V.busy)return'<div class="vw-empty">⏳ กำลังโหลดข้อมูล…</div>';
+ if(V.err){var d=V.src==='gs'?'gs':'aws';h+='<div class="sp-err">'+esc(V.err.msg)+'</div><div class="sp-fix"><b>แก้ตามนี้</b>'+guide(d,V.err.kind||'other').map(function(x,i){return'<div class="sp-step"><i>'+(i+1)+'</i><span>'+x+'</span></div>'}).join('')+'</div>';return h}
+ if(V.src!=='local'&&!V.rows)return'<div class="vw-empty">กด <b>⟳ โหลดข้อมูล</b> เพื่อดึงรายการจาก '+(V.src==='aws'?'AWS':'Google Sheet')+'</div>';
+ h+='<div class="vw-flt">'+[['all','ทั้งหมด'],['pass','PASS'],['fail','FAIL'],['incomplete','กำลังตรวจ'],['edited','มีการแก้ไข']].map(function(x){return'<button class="'+(V.f===x[0]?'on':'')+'" data-ck="vflt" data-v="'+x[0]+'">'+x[1]+' <b>'+cnt[x[0]]+'</b></button>'}).join('')+'</div>';
+ if(V.src!=='local')h+='<div class="vw-sub">โหลดเมื่อ '+hhm(V.at)+(V.src==='gs'&&V.total>all.length?' · แสดง '+all.length+' จาก '+V.total+' รายการล่าสุด (พิมพ์ค้นหาแล้วกดโหลดเพื่อค้นทั้งหมด)':'')+'</div>';
+ if(!fl.length)return h+'<div class="vw-empty">ไม่พบรายการที่ตรงกับคำค้น</div>';
+ var sel=null;fl.forEach(function(r){if(vkey(r)===V.sel)sel=r});
+ h+='<div class="vw-list">'+fl.slice(0,100).map(function(r){return'<button class="vw-it'+(sel&&vkey(r)===V.sel?' on':'')+'" data-ck="vsel" data-k="'+esc(vkey(r))+'"><b>'+esc(r.id||'-')+'</b><span class="vw-m">'+esc(r.uid||'')+'</span><span class="vw-m">'+esc(r.lot||'')+(r.date?' · '+esc(String(r.date).slice(0,10)):'')+'</span><span class="vw-r">'+vfin(r.final)+(r.ec>0?'<span class="vw-ed">✎ '+r.ec+'</span>':'')+'</span></button>'}).join('')+'</div>'+(fl.length>100?'<div class="vw-sub">แสดง 100 รายการแรก จาก '+fl.length+' — พิมพ์ค้นหาเพื่อกรองเพิ่ม</div>':'');
+ if(sel){var r=sel;h+='<div class="vw-det"><div class="vw-dh"><div><b>Meter ID '+esc(r.id||'-')+'</b><small>UID '+esc(r.uid||'-')+' · Firmware '+esc(r.fw||'-')+'</small></div>'+vfin(r.final)+'</div>'
+  +'<div class="vw-gr"><div><small>Lot</small><b>'+esc(r.lot||'-')+'</b></div><div><small>วันที่ผลิต</small><b>'+esc(String(r.date||'-').slice(0,10))+'</b></div><div><small>ผู้ตรวจ</small><b>'+esc(r.by||'-')+'</b></div><div><small>กะ</small><b>'+esc(r.shift||'-')+'</b></div><div><small>กระแส (µA)</small><b>'+esc(r.cur===''||r.cur==null?'-':r.cur)+'</b></div><div><small>แบตเตอรี่ (V)</small><b>'+esc(r.bat===''||r.bat==null?'-':r.bat)+'</b></div></div>'
+  +'<div class="vw-ck">'+[['NFC',r.nfc],['LCD',r.lcd],['Visual',r.visual],['IP68',r.ip68],['Flow',r.flow]].map(function(x){return'<div><small>'+x[0]+'</small>'+vch(x[1])+'</div>'}).join('')+'</div>'
+  +(r.miss&&r.miss.length?'<div class="sp-note">⏳ ยังขาด: '+esc(r.miss.join(', '))+'</div>':'')+(r.remark?'<div class="vw-rm">หมายเหตุ: '+esc(r.remark)+'</div>':'')
+  +'<div class="sp-sec">ประวัติการแก้ไข ('+r.ec+')</div>'
+  +(r.edits&&r.edits.length?r.edits.map(function(x){var f=x.field||FN[x.f]||x.f;return'<div class="sp-he"><div class="sp-ht">'+vdate(x.at)+'<br><small>'+esc(x.by||'-')+'</small></div><div class="sp-hb"><b>'+esc(f)+'</b> '+(f===FN.sendinc?'<span class="sp-n">'+esc(x.after)+'</span>':'<span class="sp-o">'+esc(x.before)+'</span> → <span class="sp-n">'+esc(x.after)+'</span>')+(x.reason?'<small>เหตุผล: '+esc(x.reason)+'</small>':'')+'</div></div>'}).join(''):r.hist?'<pre class="vw-pre">'+esc(r.hist)+'</pre>':'<div class="sp-mut">ไม่มีการแก้ไข</div>')
+  +(r.local?'<div class="sp-btns"><button class="ck-b p" data-ck="vgo" data-s="'+esc(r.sheet)+'" data-i="'+(r.no-1)+'">✎ ไปแก้ไขบอร์ดนี้</button></div>':'')+'</div>'}
+ return h}
+function viewPanel(){var V=vst(),tabs=[['aws','☁️ AWS'],['gs','📗 Google Sheet'],['local','📱 ในเครื่องนี้']];
+ return'<div class="ck-card vw"><h3>⑤ ค้นหา · ดูข้อมูลที่ส่งแล้ว <small>ดูสถานะและประวัติการแก้ไขของแต่ละบอร์ด</small></h3>'
+ +'<div class="vw-tabs">'+tabs.map(function(t){return'<button class="'+(V.src===t[0]?'on':'')+'" data-ck="vsrc" data-v="'+t[0]+'">'+t[1]+'</button>'}).join('')+'</div>'
+ +'<div class="vw-bar"><input data-ck="vq" data-f="vq" value="'+esc(V.q)+'" placeholder="ค้นหา Meter ID · UID · Lot · ชื่อผู้ตรวจ" autocomplete="off">'+(V.src!=='local'?'<button class="ck-b p" data-ck="vload"'+(V.busy?' disabled':'')+'>⟳ โหลดข้อมูล</button>':'')+'</div>'
+ +'<div class="vw-res">'+vres()+'</div>'+(V.src==='aws'?'<small class="vw-sub">ข้อมูลล่าสุดของแต่ละบอร์ดที่ส่งเก็บไว้ใน AWS (รวมประวัติการแก้ไข)</small>':V.src==='gs'?'<small class="vw-sub">หรือเปิดดูในไฟล์ Google Sheet แท็บ Checksheet ได้โดยตรง</small>':'')+'</div>'}
+function refreshView(){var el=document.querySelector('#ck-root .vw-res');if(el)el.innerHTML=vres()}
+
 function sendBoth(){return gsSend().then(function(a){var m1=cu.out,k1=cu.outk;return awsSend().then(function(b){var ok=a&&b;cu.out=(a?'✅ Google Sheet ส่งแล้ว':'❌ Google Sheet ยังไม่ผ่าน')+' · '+(b?'✅ AWS ส่งแล้ว':'❌ AWS ยังไม่ผ่าน')+(ok?'':' — ดูวิธีแก้ในการ์ดสีแดงด้านล่าง');cu.outk=ok?'ok':'bad';soft()})})}
 
 /* ---- เหตุการณ์ ---- */
@@ -3587,10 +3656,13 @@ document.addEventListener('input',function(ev){var t=ev.target;if(!t||!t.dataset
  if(k==='in'){var f=t.dataset.f,v=t.value;if(f==='uid'){var u2=v.replace(/[^0-9A-Za-z]/g,'').toUpperCase();if(u2!==v){t.value=u2;v=u2}}snapIn(f);setField(f,v);save();partial()}
  else if(k==='hd'){s[t.dataset.f]=t.value;save();var o=document.querySelector('#ck-root .ck-sh select option[value="'+s.id+'"]');if(o){var cc=counts(s);o.textContent=(s.lot||'(ไม่ใส่ Lot)')+' · '+s.date+' · '+cc.n+' ตัว'}}
  else if(k==='cfg'){ce();cu.xdc[t.dataset.f]=t.value}
+ else if(k==='vq'){vst().q=t.value;refreshView()}
+ else if(k==='gwhy'){ce();if(cu.xg){cu.xg.why=t.value;var gb=document.querySelector('[data-ck="gok"]');if(gb)gb.disabled=String(t.value).trim().length<3}}
  else if(k==='hwhy'){var rr=s.rows[+t.dataset.i];if(rr&&rr.h&&rr.h[+t.dataset.j]){rr.h[+t.dataset.j].why=t.value;save()}}
  else if(k==='opt'){var n=parseFloat(String(t.value).replace(',','.'));if(n>0){D.opt[t.dataset.f]=n;save();partial()}}},true);
 document.addEventListener('change',function(ev){var t=ev.target;if(!t||!t.dataset)return;if(t.dataset.ck==='in'){snapCommit();return}if(t.dataset.ck==='imp'){var fl0=t.files&&t.files[0];t.value='';importFile(fl0);return}if(t.dataset.ck==='sheetsel'){D.cur=t.value;cu.row=0;cu.msg='';cu.out='';save();soft()}},true);
-document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-ck]');if(!t)return;var k=t.dataset.ck;if(k==='in'||k==='hd'||k==='opt'||k==='sheetsel'||k==='cfg'||k==='hwhy'||k==='imp')return;var s=sheet(),r=s.rows[cu.row];
+document.addEventListener('keydown',function(e){var t=e.target;if(e.key==='Enter'&&t&&t.dataset&&t.dataset.ck==='vq'&&vst().src==='gs')vload()},true);
+document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-ck]');if(!t)return;var k=t.dataset.ck;if(k==='in'||k==='hd'||k==='opt'||k==='sheetsel'||k==='cfg'||k==='hwhy'||k==='imp'||k==='gwhy'||k==='vq')return;var s=sheet(),r=s.rows[cu.row];
  if(k==='set'){var f=t.dataset.f,v=t.dataset.v;var o0=r[f];if(f==='flow')r.flow=v;else r[f]=(r[f]===v?'':v);logEdit(r,f,o0,r[f]);save();soft();return}
  if(k==='row'){cu.row=+t.dataset.i;cu.msg='';soft();var ed=document.querySelector('#ck-root .ck-ed');if(ed&&ed.scrollIntoView)ed.scrollIntoView({behavior:'smooth',block:'start'});return}
  if(k==='add'){s.rows.push(newRow());cu.row=s.rows.length-1;cu.msg='';save();soft();return}
@@ -3624,11 +3696,15 @@ document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.targe
  if(k==='print'){window.print();return}
  if(k==='xlsx'){try{dl(xlsx(s),fname(s,'xlsx'));say('⬇ สร้างไฟล์ Excel แล้ว')}catch(e){out('สร้าง Excel ไม่สำเร็จ: '+e.message,'bad')}return}
  if(k==='json'){dl(new Blob([JSON.stringify({schema:'smcv4.checksheet.sheet/1',sheet:s,limits:D.opt},null,1)],{type:'application/json'}),fname(s,'json'));return}
- if(k==='aws'){awsSend();return}
- if(k==='awsall'){awsSend('all');return}
- if(k==='gs'){gsSend();return}
- if(k==='gsall'){gsSend('all');return}
- if(k==='sendboth'){sendBoth();return}
+ if(k==='aws'||k==='awsall'||k==='gs'||k==='gsall'||k==='sendboth'){guardSend(k);return}
+ if(k==='vsrc'){var V=vst();V.src=t.dataset.v;V.sel='';V.err=null;soft();return}
+ if(k==='vflt'){vst().f=t.dataset.v;soft();return}
+ if(k==='vload'){vload();return}
+ if(k==='vsel'){var V2=vst();V2.sel=(V2.sel===t.dataset.k?'':t.dataset.k);soft();return}
+ if(k==='vgo'){var sid=t.dataset.s,ix=+t.dataset.i;if(D.sheets.some(function(x){return x.id===sid})){D.cur=sid;cu.row=ix;cu.msg='';save();soft();var ed3=document.querySelector('#ck-root .ck-ed');if(ed3&&ed3.scrollIntoView)ed3.scrollIntoView({behavior:'smooth',block:'start'})}return}
+ if(k==='gok'){confirmSend();return}
+ if(k==='gno'){ce();cu.xg=null;soft();return}
+ if(k==='gchip'){ce();if(cu.xg){cu.xg.why=t.dataset.v;soft()}return}
  if(k==='dtest'){testDest(t.dataset.d);return}
  if(k==='dopen'){ce();var dd=t.dataset.d;cu.xo[dd]=!cu.xo[dd];soft();return}
  if(k==='dcfg'){saveCfg(t.dataset.d);return}
@@ -3639,7 +3715,7 @@ document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.targe
 },true);
 function ev2(r){var e=ev(r);return e.lv==='pass'?'PASS':e.lv==='fail'?'FAIL':'ยังไม่ครบ'}
 V.cks=vCks;
-window.CKS={find:find,data:function(){return D},eval:ev,parseDump:parseDump,recs:recs,xlsx:xlsx,xlsxData:xlsxData,rowSig:rowSig,ui:ui,sheet:sheet};
+window.CKS={find:find,data:function(){return D},eval:ev,parseDump:parseDump,recs:recs,vst:vst,xlsx:xlsx,xlsxData:xlsxData,rowSig:rowSig,ui:ui,sheet:sheet};
 var st=document.createElement('style');st.textContent=[
 '.ck{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:#0f172a;font-family:inherit;max-width:100%;min-width:0}.ck>*{min-width:0;max-width:100%}.ck-st{overflow-wrap:anywhere}',
 '.ck-hero{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;background:linear-gradient(120deg,#0e7490,#0891b2 55%,#14b8a6);color:#fff;border-radius:16px;padding:16px 20px}',
@@ -3664,7 +3740,7 @@ var st=document.createElement('style');st.textContent=[
 '.ck-f{font-style:normal;font-weight:700;padding:3px 10px;border-radius:99px;font-size:.82rem;white-space:nowrap}.ck-f.pass{background:#16a34a;color:#fff}.ck-f.fail{background:#dc2626;color:#fff}.ck-f.miss{background:#f59e0b;color:#fff}.ck-res .ck-f{font-size:1.1rem;padding:6px 16px}',
 '.ck-tw{overflow:auto;max-width:100%;border:1px solid #e2e8f0;border-radius:12px}.ck-t{border-collapse:collapse;width:100%;font-size:.84rem;min-width:900px}.ck-t th{background:#d9ead3;padding:8px 6px;border:1px solid #b6d7a8;text-align:center;font-size:.78rem;position:sticky;top:0}.ck-t th small{font-weight:500;color:#365314}.ck-t td{padding:7px 6px;border:1px solid #e2e8f0;text-align:center}.ck-t td.m{font-family:Consolas,monospace;font-size:.78rem}.ck-t td.rm{text-align:left;max-width:200px}.ck-t td.tg{color:#16a34a;font-weight:700}.ck-t td.tr{color:#dc2626;font-weight:700}.ck-t tr{cursor:pointer}.ck-t tr:hover{background:#f0f9ff}.ck-t tr.sel{background:#e0f2fe;outline:2px solid #0891b2;outline-offset:-2px}',
 '.ck-c{display:inline-block;min-width:22px;border-radius:6px;padding:1px 4px}.ck-c.g{color:#16a34a}.ck-c.r{color:#dc2626}.ck-c.s{color:#64748b;font-weight:500;font-size:.75rem}.ck-c.n{color:#cbd5e1}',
-'.sp-top{margin:12px 0}.sp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}.sp-card{border:1.5px solid #e2e8f0;border-radius:14px;padding:14px;background:#fff}.sp-card.ok{border-color:#86efac;background:#f7fef9}.sp-card.bd{border-color:#fca5a5;background:#fffafa}',
+'.ck-seg button.on.p{background:#fef3c7;border-color:#f59e0b;color:#92400e}.ck-seg button.p{min-width:120px}.sp-pend{font-size:.8rem;color:#92400e;background:#fef3c7;border-radius:8px;padding:2px 8px;white-space:nowrap}.sp-note{margin:10px 0;padding:9px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;font-size:.88rem;color:#78350f}.sp-guard{margin:12px 0;padding:14px;border:2px solid #f59e0b;border-radius:14px;background:#fffbeb}.sp-guard label{display:grid;gap:4px;margin:10px 0;font-size:.86rem;font-weight:600;color:#78350f}.sp-gl{margin:8px 0;font-size:.86rem;color:#78350f}.sp-gl div{padding:2px 0}.sp-guard small{display:block;margin-top:8px;color:#92400e}.vw-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}.vw-tabs button{font:inherit;font-weight:600;padding:8px 14px;border-radius:99px;border:1.5px solid #cbd5e1;background:#fff;color:#475569;cursor:pointer}.vw-tabs button.on{background:#0e7490;border-color:#0e7490;color:#fff}.vw-bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.vw-bar input{flex:1;min-width:200px}.vw-flt{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.vw-flt button{font:inherit;font-size:.84rem;padding:5px 12px;border-radius:99px;border:1.5px solid #e2e8f0;background:#f8fafc;color:#475569;cursor:pointer}.vw-flt button.on{background:#0f172a;border-color:#0f172a;color:#fff}.vw-flt b{margin-left:3px}.vw-sub{font-size:.8rem;color:#64748b;margin:6px 0;display:block}.vw-empty{padding:22px;text-align:center;color:#64748b;background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px}.vw-list{display:grid;gap:6px;max-height:420px;overflow:auto;margin:8px 0}.vw-it{font:inherit;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;text-align:left;padding:10px 12px;border-radius:12px;border:1.5px solid #e2e8f0;background:#fff;cursor:pointer;color:#0f172a}.vw-it:hover{border-color:#0891b2}.vw-it.on{border-color:#0e7490;background:#ecfeff}.vw-it b{font-family:Consolas,monospace;min-width:84px}.vw-m{font-size:.82rem;color:#64748b}.vw-r{margin-left:auto;display:flex;gap:6px;align-items:center}.vw-ed{font-size:.76rem;font-weight:700;color:#92400e;background:#fef3c7;border-radius:99px;padding:2px 8px}.vw-det{margin-top:10px;padding:14px;border:1.5px solid #0e7490;border-radius:14px;background:#fff}.vw-dh{display:flex;justify-content:space-between;align-items:center;gap:8px}.vw-dh small{display:block;color:#64748b}.vw-gr{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}.vw-gr>div{background:#f8fafc;border-radius:10px;padding:8px 10px}.vw-gr small,.vw-ck small{display:block;color:#64748b;font-size:.74rem}.vw-gr b{font-size:.95rem;overflow-wrap:anywhere}.vw-ck{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.vw-ck>div{border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px}.vw-rm{margin-top:10px;font-size:.88rem;color:#334155}.vw-pre{white-space:pre-wrap;font:inherit;font-size:.84rem;background:#f8fafc;border-radius:10px;padding:10px;margin:6px 0}.sp-top{margin:12px 0}.sp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}.sp-card{border:1.5px solid #e2e8f0;border-radius:14px;padding:14px;background:#fff}.sp-card.ok{border-color:#86efac;background:#f7fef9}.sp-card.bd{border-color:#fca5a5;background:#fffafa}',
 '.sp-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:1.02rem}.sp-sub{font-size:.82rem;color:#64748b;margin:4px 0 8px}',
 '.sp-chip{display:inline-block;border-radius:99px;padding:2px 10px;font-size:.76rem;font-weight:700;white-space:nowrap}.sp-chip.ok{background:#dcfce7;color:#166534}.sp-chip.wr{background:#fef3c7;color:#92400e}.sp-chip.bd{background:#fee2e2;color:#991b1b}.sp-chip.gr{background:#e2e8f0;color:#475569}',
 '.sp-err{background:#fee2e2;color:#991b1b;border-radius:10px;padding:9px 12px;font-size:.88rem;margin:6px 0;overflow-wrap:anywhere}.sp-err small{display:block;margin-top:4px;color:#7f1d1d}',
