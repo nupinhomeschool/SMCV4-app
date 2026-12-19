@@ -3497,7 +3497,7 @@ function inner(){var s=sheet(),n=s.rows.length;if(cu.row>=n)cu.row=n-1;if(cu.row
  var h='<div class="ck"><div class="ck-hero"><div><h2>📋 เช็คชีตโรงงาน <small>Factory Final Test &amp; Staff Record</small></h2><p>ประกอบบอร์ดเข้าถ้วยทองแดง → อ่านบอร์ด · วัดกระแส · เช็ก LCD/กายภาพ/IP68 → บันทึกผลต่อบอร์ด → พิมพ์ PDF / Excel A4 / ส่ง Google Sheet และ AWS</p></div>'
  +'<div class="ck-cnt"><span class="g"><b>'+c.pass+'</b>ผ่าน</span><span class="r"><b>'+c.fail+'</b>ไม่ผ่าน</span><span class="a"><b>'+c.miss+'</b>กำลังตรวจ</span><span><b>'+c.n+'</b>ทั้งหมด</span></div></div>';
  /* หัวเอกสาร */
- h+=workBar();
+ h+=workBar()+linkBox();
  h+=syncBar();
  if(s.test)h+='<div class="sp-note">🧪 ใบนี้เป็นข้อมูลทดสอบ — ข้อมูลที่ส่งจะติดป้าย TEST (เปลี่ยนได้ที่หัวข้อ ④)</div>';
  h+=pairHtml();
@@ -3655,7 +3655,7 @@ function dcard(d,s){ce();var nm=d==='gs'?'Google Sheet':'AWS ฐานข้อ�
 function sendPanel(s){ce();var both=0,seen={};['gs','aws'].forEach(function(d){pendIdx(s,d).forEach(function(i){if(!seen[i]){seen[i]=1;both++}})});
  var h='<div class="ck-card sp"><h3>④ ส่งเก็บ · พิมพ์ · ไฟล์สำรอง <small>ส่งแล้วระบบจดสถานะรายบอร์ดให้</small></h3>';
  if(cu.out)h+='<div class="ck-msg '+(cu.outk||'')+'" style="margin-top:10px">'+esc(cu.out)+'</div>';
- h+=modeBox(s)+purgeBox(s);
+ h+=linkMini()+modeBox(s)+purgeBox(s);
  h+='<div class="sp-top"><button class="ck-big" data-ck="sendboth"'+(cu.busy?' disabled':'')+'>ส่งทั้ง 2 ที่ · เฉพาะที่ยังไม่ส่งหรือแก้หลังส่ง ('+both+' ตัว)</button></div>';
  var pn=s.rows.filter(function(q){return!isEmpty(q)&&ev(q).lv==='miss'}).length;if(pn)h+='<div class="sp-note">⏳ มี <b>'+pn+'</b> บอร์ดที่ยังตรวจไม่ครบ — ส่งได้เลย ผลจะเป็น “กำลังตรวจ” เมื่อกลับมากาครบแล้วกดส่งอีกครั้ง ระบบจะอัปเดตแถวเดิมให้</div>';
  h+=guardBox(s);
@@ -3714,6 +3714,29 @@ function saveCfg(d){ce();var C=cu.xdc;
   if(!u2&&!a.aws.url)return say('ใส่ URL ของ API ก่อน');if(u2&&!/^https:\/\//.test(u2))return say('URL ต้องขึ้นต้นด้วย https://',4000);if(u2)a.aws.url=u2;if(k2)a.aws.key=k2;a.aws.on=true;
   try{if(typeof DST!=='undefined'){DST.aws=a.aws;dstSave()}else localStorage.setItem('smcv.dest',JSON.stringify(a))}catch(e){return say('บันทึกไม่ได้')}C.awsu='';C.awsk=''}
  cu.xo[d]=false;cu.xerr[d]=null;cu.xt[d]=null;say('💾 บันทึกการตั้งค่าแล้ว — กดทดสอบการเชื่อมต่อ');soft()}
+
+/* ---- ตั้งค่าการส่งข้อมูล (Google + AWS) ด้วยรหัสเดียว ---- */
+function lkGet(){var g=null,a=null;try{var c=window.smcvGsCfg();if(c&&c.url)g={u:c.url,t:c.token||''}}catch(e){}try{var d=(JSON.parse(localStorage.getItem('smcv.dest')||'{}')||{}).aws||{};if(d.url&&d.key)a={u:d.url,k:d.key}}catch(e){}return{g:g,a:a}}
+function lkMake(){var o=lkGet(),b={};if(o.g){b.gu=o.g.u;b.gt=o.g.t}if(o.a){b.au=o.a.u;b.ak=o.a.k}if(!b.gu&&!b.au)return'';try{return'SMCV4C1:'+btoa(unescape(encodeURIComponent(JSON.stringify(b))))}catch(e){return''}}
+function lkApply(tx){tx=String(tx||'').trim().replace(/\s+/g,'');var o=null;try{if(tx.indexOf('SMCV4C1:')!==0)throw 0;o=JSON.parse(decodeURIComponent(escape(atob(tx.slice(8)))))}catch(e){return say('รหัสไม่ถูกต้อง — ต้องขึ้นต้นด้วย SMCV4C1: และคัดลอกมาให้ครบ',4500),false}
+ var did=[];
+ if(o.gu){if(!/^https:\/\/script\.google\.com\//.test(String(o.gu)))return say('รหัสไม่ถูกต้อง (ลิงก์ Google ผิด)',4500),false;try{window.smcvGsSet(String(o.gu),String(o.gt||''));did.push('Google Sheet')}catch(e){return say('บันทึก Google ไม่ได้',4000),false}}
+ if(o.au){if(!/^https:\/\//.test(String(o.au)))return say('รหัสไม่ถูกต้อง (URL AWS ผิด)',4500),false;try{var a={};try{a=(JSON.parse(localStorage.getItem('smcv.dest')||'{}')||{})}catch(e){a={}}a.aws=a.aws||{};a.aws.url=String(o.au);if(o.ak)a.aws.key=String(o.ak);a.aws.on=true;if(typeof DST!=='undefined'){DST.aws=a.aws;dstSave()}else localStorage.setItem('smcv.dest',JSON.stringify(a))}catch(e){return say('บันทึก AWS ไม่ได้',4000),false}did.push('AWS')}
+ if(!did.length)return say('ในรหัสไม่มีข้อมูลตั้งค่า',4000),false;
+ ce();cu.xerr.gs=null;cu.xerr.aws=null;cu.lko=false;cu.lkp=false;cu.lkc='';say('✅ ตั้งค่า '+did.join(' + ')+' แล้ว — กำลังทดสอบการเชื่อมต่อ',4200);soft();try{if(o.gu)testDest('gs');if(o.au)testDest('aws')}catch(e){}return true}
+function linkBox(){ce();var o=lkGet(),eg=cu.xerr.gs,ea=cu.xerr.aws,okAll=!!(o.g&&o.a)&&!eg&&!ea,inA=false;try{inA=!!window.NfcBridge}catch(e){}
+ var row=function(ic,nm,ok,er){return'<div class="lk-r"><span>'+ic+' '+nm+'</span><b class="'+(er?'bd':ok?'ok':'no')+'">'+(er?'✖ ส่งไม่ผ่าน':ok?'✔ ตั้งค่าแล้ว':'ยังไม่ได้ตั้งค่า')+'</b></div>'};
+ var h='<div class="lk '+(okAll?'ok':'warn')+'" id="ck-lk"><div class="lk-h"><b>'+(okAll?'🔗 ตั้งค่าการส่งข้อมูลครบแล้ว':'⚠️ ตั้งค่าการส่งข้อมูล')+'</b>'+(okAll?'<button class="ck-b" data-ck="lkopen">'+(cu.lko?'ปิด':'จัดการ')+'</button>':'')+'</div>';
+ if(!okAll||cu.lko){h+=row('📗','Google Sheet',!!o.g,eg)+row('☁️','AWS ฐานข้อมูลบริษัท',!!o.a,ea);
+  if(eg&&/รุ่นเก่า|v16|v\?/.test(String(eg.msg||'')))h+='<div class="lk-n">ลิงก์ Google ในเครื่องนี้อาจเป็นของเก่า — วางรหัสจากคอมทับได้เลย</div>';
+  if(!okAll)h+='<div class="lk-n">ส่งข้อมูลเข้าระบบไม่ได้จนกว่าจะตั้งค่า (ตั้งครั้งเดียว เครื่องจำให้) ระหว่างนี้ใช้ปุ่ม 📤 แชร์ Excel สำรองได้</div>';
+  h+='<div class="lk-b"><button class="ck-big" data-ck="lkpaste">📥 วางรหัสตั้งค่าจากคอม</button>'+(o.g||o.a?'<button class="ck-b p" data-ck="lkmake">📤 สร้างรหัสให้เครื่องอื่น</button>':'')+'</div>';
+  if(cu.lkp)h+='<div class="lk-p"><textarea id="ck-lkin" rows="3" placeholder="วางรหัสที่ขึ้นต้นด้วย SMCV4C1: ที่นี่" spellcheck="false" autocomplete="off"></textarea><div class="lk-b"><button class="ck-b" data-ck="lkclip">📋 วางจากคลิปบอร์ด</button><button class="ck-big g" data-ck="lkuse">✔ ใช้รหัสนี้</button></div></div>';
+  if(cu.lkc)h+='<div class="lk-p"><small>รหัสตั้งค่า (มีรหัสลับ — ส่งให้เฉพาะพนักงานของเรา ทาง LINE ส่วนตัว ห้ามโพสต์ในกลุ่มสาธารณะ)</small><textarea rows="3" readonly onclick="this.select()" spellcheck="false">'+esc(cu.lkc)+'</textarea><div class="lk-b"><button class="ck-b" data-ck="lkcopy">📋 คัดลอก</button><button class="ck-b p" data-ck="lkshare">📤 ส่งทาง LINE / แชร์</button></div></div>';
+  h+='<small class="lk-s">วิธีตั้งที่มือถือ: ที่คอมกด “📤 สร้างรหัสให้เครื่องอื่น” → ส่งเข้า LINE ตัวเอง → ที่มือถือคัดลอกข้อความ → กด “📥 วางรหัสตั้งค่าจากคอม”</small>'}
+ return h+'</div>'}
+function linkMini(){ce();var o=lkGet();if(o.g&&o.a&&!cu.xerr.gs&&!cu.xerr.aws)return'';return'<button class="ck-big a" data-ck="lkgo" style="margin:0 0 10px;width:100%">⚙ ตั้งค่าการส่งข้อมูล (ยังไม่ครบ) — กดที่นี่</button>'}
+(function(){try{var st=document.createElement('style');st.textContent='.lk{margin:10px 0;padding:11px 13px;border-radius:16px;border:1.5px solid;font-size:.9rem;line-height:1.4}.lk.warn{background:linear-gradient(120deg,#fff7ed,#ffedd5);border-color:#fb923c;color:#7c2d12}.lk.ok{background:#ecfdf5;border-color:#6ee7b7;color:#065f46}.lk-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:1rem}.lk-r{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(0,0,0,.12)}.lk-r b.ok{color:#047857}.lk-r b.no{color:#b45309}.lk-r b.bd{color:#b91c1c}.lk-n{margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.7);font-size:.82rem}.lk-b{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}.lk-b .ck-big{flex:1 1 100%}.lk-p textarea{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:10px;padding:8px;font:12px/1.3 ui-monospace,monospace;margin-top:6px}.lk-s{display:block;margin-top:8px;opacity:.8;font-size:.76rem}';document.head.appendChild(st)}catch(e){}})();
 /* ---- ไฟล์ Excel ข้อมูลส่งเข้าระบบ ---- */
 function xesc(v){return String(v==null?'':v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function xcell(c,r,v,b){var ref=colL(c)+r;if(typeof v==='number'&&isFinite(v))return'<c r="'+ref+'"'+(b?' s="1"':'')+'><v>'+v+'</v></c>';return'<c r="'+ref+'" t="inlineStr"'+(b?' s="1"':'')+'><is><t xml:space="preserve">'+xesc(v)+'</t></is></c>'}
@@ -3874,6 +3897,15 @@ document.addEventListener('click',function(ev){var t=ev.target.closest&&ev.targe
  if(k==='gno'){ce();cu.xg=null;soft();return}
  if(k==='gchip'){ce();if(cu.xg){cu.xg.why=t.dataset.v;soft()}return}
  if(k==='dtest'){testDest(t.dataset.d);return}
+
+ if(k==='lkopen'){ce();cu.lko=!cu.lko;soft();return}
+ if(k==='lkgo'){ce();cu.lko=true;cu.lkp=true;soft();setTimeout(function(){try{document.getElementById('ck-lk').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}},80);return}
+ if(k==='lkpaste'){ce();cu.lkp=!cu.lkp;soft();return}
+ if(k==='lkmake'){ce();cu.lkc=lkMake();if(!cu.lkc)say('เครื่องนี้ยังไม่มีค่าตั้งให้สร้างรหัส — ตั้งค่าที่นี่ก่อน',4000);soft();return}
+ if(k==='lkcopy'){try{navigator.clipboard.writeText(cu.lkc);say('📋 คัดลอกแล้ว',2500)}catch(e){say('แตะค้างในช่องแล้วเลือกคัดลอกเอง',3500)}return}
+ if(k==='lkshare'){var tx0='รหัสตั้งค่าส่งข้อมูล SMCV4 (ห้ามแจกต่อ)\n'+cu.lkc;try{if(window.NfcBridge&&typeof NfcBridge.shareText==='function'){NfcBridge.shareText(tx0,'รหัสตั้งค่า SMCV4')}else if(navigator.share){navigator.share({text:tx0})}else{navigator.clipboard.writeText(cu.lkc);say('📋 คัดลอกแล้ว — ไปวางใน LINE ได้เลย',3500)}}catch(e){say('แชร์ไม่สำเร็จ — กด “คัดลอก” แล้ววางใน LINE',4000)}return}
+ if(k==='lkclip'){var ta=document.getElementById('ck-lkin'),put=function(v){if(ta&&v){ta.value=String(v);say('วางแล้ว — กด “ใช้รหัสนี้”',2500)}else say('คลิปบอร์ดว่าง — คัดลอกรหัสจาก LINE ก่อน',3500)};try{if(window.NfcBridge&&typeof NfcBridge.clipText==='function')put(NfcBridge.clipText());else navigator.clipboard.readText().then(put,function(){say('วางไม่ได้ — แตะค้างในช่องแล้วเลือกวาง',3500)})}catch(e){say('วางไม่ได้ — แตะค้างในช่องแล้วเลือกวาง',3500)}return}
+ if(k==='lkuse'){var ta2=document.getElementById('ck-lkin');lkApply(ta2?ta2.value:'');return}
  if(k==='dopen'){ce();var dd=t.dataset.d;cu.xo[dd]=!cu.xo[dd];soft();return}
  if(k==='dcfg'){saveCfg(t.dataset.d);return}
  if(k==='xlsxd'){try{dl(xlsxData(s),fname(s,'xlsx').replace('FactoryFinalTest_','FactoryFinalTest_DATA_'));say('⬇ สร้างไฟล์ Excel ข้อมูลแล้ว')}catch(e){out('สร้าง Excel ไม่สำเร็จ: '+e.message,'bad')}return}
