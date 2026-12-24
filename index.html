@@ -2472,7 +2472,7 @@ function qPtsHtml(r){const P=qPts(r);if(!P.length)return'<h4>💧 ผลทด�
  <table class="qpv-t"><tr><th>อัตราไหล</th><th>ตำแหน่งเทียบเกณฑ์ <small>(กลาง = 0%, ขอบแถบ = เกณฑ์)</small></th><th>%Error</th><th>เกณฑ์</th><th>ใช้เกณฑ์</th><th>ผล</th></tr>${rows}</table>
  ${P.legacy?'<p class="qpv-n">⚠ ทะเบียนเก็บไว้เฉพาะจุดที่แย่ที่สุดของแต่ละช่วงน้ำ ('+n+' จุด) — ส่งผลจาก Test Bench ซ้ำอีกครั้งเพื่อเก็บทุกจุด</p>':''}</div>`}
 const qFw=r=>{const f=String(r.fw||'').trim();return !f||f===TRK_PEND?'':(/^\d/.test(f)?'v'+f:f)};
-const qUid=u=>{const h=String(u||'').trim();if(!h)return'';const x=h.replace(/[^0-9A-Fa-f]/g,'').toUpperCase();return(x.length>=8&&x.length%2===0&&x.length===h.replace(/[\s:\-]/g,'').length)?x.match(/../g).join(':'):h};
+const qUid=u=>{const h=String(u||'').trim();if(!h)return'';const x=h.replace(/[^0-9A-Fa-f]/g,'').toUpperCase();return(x.length>=8&&x.length%2===0&&x.length===h.replace(/[\s:\-]/g,'').length)?x:h};
 function qPassHtml(r){const rs=trkRes(r),cp=qComp(r),st=qSt(r.stage),sets=trkKsets((DB.trk||[]).map(trkMig)),ks=trkKsOf(sets,r);
   const ev=[];if(r.regAt)ev.push([r.regAt,'📝','ลงทะเบียนมิเตอร์'+(r.regBy?' โดย '+r.regBy:''),(r.cfg||'')+(r.kset?' · K: '+r.kset:'')]);if((r.F||[]).some(Boolean)&&r.date)ev.push([r.date,'🔬','ทดสอบ'+(r.tester&&!/^[-—]$/.test(String(r.tester).trim())?' โดย '+r.tester:'')+(r.dept?' ('+r.dept+')':''),(qPts(r).length||(r.F||[]).filter(Boolean).length)+' จุด · '+(rs||'—')+(r.maxErr!==''?' · |Err| สูงสุด '+(+r.maxErr).toFixed(2)+'%':'')]);
   if(r.kset||r.K)ev.push([r.date,'🔧','ค่าคงที่ K1–K20',(r.kset||(ks?ks.name:'ชุด K'))]);if(r.cfg)ev.push([r.date,'⚙','Config ในมิเตอร์',r.cfg]);
